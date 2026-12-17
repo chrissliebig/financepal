@@ -1,0 +1,982 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="FinancePal">
+<meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e0f12" media="(prefers-color-scheme: dark)">
+<title>FinancePal</title>
+<meta name="claude:search" content="Persönlicher Finanzplaner als iPhone-Web-App. Man lädt CSV-Kontoauszüge mehrerer Konten hoch und sieht Ausgaben nach Kategorie, Laden, Fix- und variablen Kosten sowie notwendig und optional im Vergleich zur 50/30/20-Regel. Ratenkäufe von PayPal, Klarna oder Banken werden mit Tilgungsplan, effektivem Jahreszins und Schuldenfrei-Datum prognostiziert. Cleanes, helles iOS-Design mit Tab-Leiste und Dunkelmodus.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{
+  --bg:#f5f6f8; --card:#ffffff; --card2:#f0f1f4; --text:#111318; --muted:#6b7280; --line:#e6e8ec;
+  --accent:#4f46e5; --accent-soft:#eef0ff; --green:#10b981; --red:#ef4444; --amber:#f59e0b;
+  --fix:#4f46e5; --var:#06b6d4; --need:#10b981; --want:#f59e0b; --save:#8b5cf6;
+  --radius:18px; --shadow:0 1px 2px rgba(16,24,40,.04),0 4px 16px rgba(16,24,40,.06);
+  --tab-h:64px;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#0e0f12; --card:#17191e; --card2:#20232a; --text:#f3f4f6; --muted:#9aa1ad; --line:#272a31;
+    --accent:#818cf8; --accent-soft:#23254a; --shadow:none; }
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+body{padding-top:env(safe-area-inset-top);min-height:100vh}
+button,input,select{font:inherit;color:inherit}
+.app{max-width:720px;margin:0 auto;padding:8px 16px calc(var(--tab-h) + env(safe-area-inset-bottom) + 24px)}
+header.top{display:flex;align-items:center;justify-content:space-between;padding:12px 2px 8px}
+header.top h1{font-size:30px;letter-spacing:-.02em;margin:0;font-weight:750}
+.iconbtn{border:0;background:var(--card);box-shadow:var(--shadow);width:40px;height:40px;border-radius:50%;display:grid;place-items:center;cursor:pointer;color:var(--accent)}
+.iconbtn svg{width:20px;height:20px}
+.card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px;margin:12px 0}
+.card h3{margin:0 0 10px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:650}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.kpi{background:var(--card);border-radius:16px;box-shadow:var(--shadow);padding:12px}
+.kpi .l{font-size:12px;color:var(--muted)} .kpi .v{font-size:18px;font-weight:700;letter-spacing:-.01em;margin-top:2px;white-space:nowrap}
+.big{font-size:34px;font-weight:780;letter-spacing:-.03em}
+.muted{color:var(--muted)} .small{font-size:13px} .pos{color:var(--green)} .neg{color:var(--red)}
+.row{display:flex;align-items:center;gap:10px} .between{justify-content:space-between} .grow{flex:1;min-width:0}
+.monthnav{display:flex;align-items:center;justify-content:center;gap:6px;margin:4px 0 6px}
+.monthnav button{border:0;background:transparent;color:var(--accent);font-size:22px;width:40px;height:36px;cursor:pointer}
+.monthnav .lbl{font-weight:650;min-width:170px;text-align:center}
+.seg{display:flex;background:var(--card2);border-radius:12px;padding:3px;gap:2px;overflow-x:auto;scrollbar-width:none}
+.seg::-webkit-scrollbar{display:none}
+.seg button{flex:1;border:0;background:transparent;padding:7px 10px;border-radius:9px;font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap;cursor:pointer}
+.seg button.on{background:var(--card);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.list{margin:0;padding:0;list-style:none}
+.item{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.item:last-child{border-bottom:0}
+.dot{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;font-size:17px;flex:none}
+.item .t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .s{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.amt{font-weight:650;white-space:nowrap;font-variant-numeric:tabular-nums}
+.bar{height:6px;background:var(--card2);border-radius:99px;overflow:hidden;margin-top:6px}
+.bar>i{display:block;height:100%;border-radius:99px}
+.stack{display:flex;height:12px;border-radius:99px;overflow:hidden;background:var(--card2)}
+.stack>i{display:block;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:10px;font-size:13px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.btn{border:0;background:var(--accent);color:#fff;border-radius:14px;padding:13px 16px;font-weight:650;cursor:pointer;width:100%}
+.btn.sec{background:var(--accent-soft);color:var(--accent)}
+.btn.danger{background:rgba(239,68,68,.12);color:var(--red)}
+.btn.sm{width:auto;padding:8px 12px;border-radius:11px;font-size:14px}
+.empty{text-align:center;padding:36px 12px}
+.empty .e{font-size:44px}
+.tabbar{position:fixed;left:0;right:0;bottom:0;background:color-mix(in srgb,var(--card) 86%,transparent);backdrop-filter:saturate(1.8) blur(20px);-webkit-backdrop-filter:saturate(1.8) blur(20px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:20}
+.tabbar .in{max-width:720px;margin:0 auto;display:flex;height:var(--tab-h)}
+.tabbar button{flex:1;border:0;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;font-weight:600;color:var(--muted);cursor:pointer}
+.tabbar button svg{width:24px;height:24px}
+.tabbar button.on{color:var(--accent)}
+.sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:40;display:flex;align-items:flex-end;justify-content:center;animation:fade .2s}
+.sheet{background:var(--bg);width:100%;max-width:720px;max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:10px 16px calc(20px + env(safe-area-inset-bottom));animation:up .25s cubic-bezier(.2,.8,.2,1)}
+.sheet .grab{width:40px;height:5px;background:var(--line);border-radius:9px;margin:0 auto 8px}
+.sheet h2{margin:4px 0 10px;font-size:20px}
+@keyframes up{from{transform:translateY(40px);opacity:.4}} @keyframes fade{from{opacity:0}}
+.field{display:block;margin:10px 0}
+.field>span{display:block;font-size:13px;color:var(--muted);margin:0 0 5px 2px}
+.field input,.field select{width:100%;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:11px 12px;outline:none;-webkit-appearance:none;appearance:none}
+.field input:focus,.field select:focus{border-color:var(--accent)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:6px 11px;font-size:13px;font-weight:600;cursor:pointer}
+.chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.search{width:100%;border:0;background:var(--card2);border-radius:12px;padding:10px 12px;outline:none;margin:10px 0 0}
+table.plan{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+table.plan th{text-align:right;color:var(--muted);font-weight:600;padding:6px 4px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--card)}
+table.plan td{text-align:right;padding:6px 4px;border-bottom:1px solid var(--line)}
+table.plan th:first-child,table.plan td:first-child{text-align:left}
+table.plan tr.paid td{color:var(--muted)}
+.tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 7px;border-radius:99px;background:var(--card2);color:var(--muted)}
+.tag.fix{background:color-mix(in srgb,var(--fix) 14%,transparent);color:var(--fix)}
+.tag.var{background:color-mix(in srgb,var(--var) 16%,transparent);color:var(--var)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--tab-h) + env(safe-area-inset-bottom) + 16px);background:#111318;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:60;box-shadow:0 8px 24px rgba(0,0,0,.25);animation:fade .2s}
+.donutwrap{display:flex;gap:16px;align-items:center}
+.donutwrap svg{flex:none}
+.pv{overflow-x:auto;font-size:12px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.pv table{border-collapse:collapse;white-space:nowrap}
+.pv td,.pv th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;max-width:180px;overflow:hidden;text-overflow:ellipsis}
+.check{display:flex;align-items:center;gap:10px;margin:10px 2px;font-size:15px}
+.check input{width:20px;height:20px;accent-color:var(--accent)}
+.hint{background:var(--accent-soft);color:var(--text);border-radius:14px;padding:12px 14px;font-size:14px;margin:12px 0}
+svg text{fill:var(--muted);font-size:10px}
+</style>
+</head>
+<body>
+<div class="app" id="app"></div>
+<nav class="tabbar"><div class="in" id="tabs"></div></nav>
+<input type="file" id="file" accept=".csv,text/csv,text/plain" hidden>
+<input type="file" id="backupfile" accept=".json,application/json" hidden>
+
+<script>
+"use strict";
+/* ============================ Kategorien ============================ */
+// art: fix = wiederkehrend & planbar | var = schwankend
+// bedarf: need = notwendig | want = optional / Wunsch | save = Sparen & Schuldentilgung  (50/30/20)
+const DEFAULT_CATS = [
+  {id:"wohnen",      name:"Wohnen",               icon:"🏠", color:"#6366f1", art:"fix", bedarf:"need"},
+  {id:"energie",     name:"Energie & Nebenkosten",icon:"⚡️", color:"#0ea5e9", art:"fix", bedarf:"need"},
+  {id:"versicherung",name:"Versicherungen",       icon:"🛡️", color:"#14b8a6", art:"fix", bedarf:"need"},
+  {id:"telekom",     name:"Handy & Internet",     icon:"📶", color:"#3b82f6", art:"fix", bedarf:"need"},
+  {id:"abos",        name:"Abos & Streaming",     icon:"🎬", color:"#ec4899", art:"fix", bedarf:"want"},
+  {id:"kredite",     name:"Kredite & Raten",      icon:"💳", color:"#8b5cf6", art:"fix", bedarf:"save"},
+  {id:"sparen",      name:"Sparen & Anlage",      icon:"🐷", color:"#a855f7", art:"fix", bedarf:"save"},
+  {id:"lebensmittel",name:"Lebensmittel",         icon:"🛒", color:"#22c55e", art:"var", bedarf:"need"},
+  {id:"drogerie",    name:"Drogerie & Haushalt",  icon:"🧴", color:"#84cc16", art:"var", bedarf:"need"},
+  {id:"mobilitaet",  name:"Mobilität",            icon:"🚗", color:"#f97316", art:"var", bedarf:"need"},
+  {id:"gesundheit",  name:"Gesundheit",           icon:"💊", color:"#06b6d4", art:"var", bedarf:"need"},
+  {id:"bildung",     name:"Bildung & Kinder",     icon:"📚", color:"#0891b2", art:"var", bedarf:"need"},
+  {id:"restaurant",  name:"Restaurant & Lieferdienst",icon:"🍕", color:"#f59e0b", art:"var", bedarf:"want"},
+  {id:"shopping",    name:"Shopping & Kleidung",  icon:"🛍️", color:"#e11d48", art:"var", bedarf:"want"},
+  {id:"freizeit",    name:"Freizeit & Hobby",     icon:"🎮", color:"#d946ef", art:"var", bedarf:"want"},
+  {id:"reisen",      name:"Reisen & Urlaub",      icon:"✈️", color:"#0d9488", art:"var", bedarf:"want"},
+  {id:"geschenke",   name:"Geschenke & Spenden",  icon:"🎁", color:"#fb7185", art:"var", bedarf:"want"},
+  {id:"gebuehren",   name:"Bank & Gebühren",      icon:"🏦", color:"#64748b", art:"fix", bedarf:"need"},
+  {id:"bargeld",     name:"Bargeld",              icon:"💶", color:"#94a3b8", art:"var", bedarf:"want"},
+  {id:"sonstiges",   name:"Sonstiges",            icon:"📦", color:"#9ca3af", art:"var", bedarf:"want"},
+  {id:"einnahmen",   name:"Einnahmen",            icon:"💰", color:"#10b981", art:"var", bedarf:"income"},
+  {id:"umbuchung",   name:"Umbuchung (ignorieren)",icon:"🔁", color:"#cbd5e1", art:"var", bedarf:"ignore"},
+];
+const ART = {fix:"Fixkosten", var:"Variable Kosten"};
+const BEDARF = {need:"Notwendig", want:"Optional", save:"Sparen & Tilgung"};
+const BEDARF_COL = {need:"var(--need)", want:"var(--want)", save:"var(--save)"};
+const ART_COL = {fix:"var(--fix)", var:"var(--var)"};
+
+// Schlagwörter (Kleinbuchstaben) -> Kategorie. Erste Übereinstimmung gewinnt.
+const KEYWORDS = [
+  ["umbuchung",["umbuchung","übertrag","uebertrag","eigenes konto","auf tagesgeld","von tagesgeld","kreditkartenabrechnung","kreditkarte abrechnung","abrechnung kreditkarte","visa abrechnung","mastercard abrechnung","amex abrechnung"]],
+  ["kredite",["ratenzahlung","ratenkauf","klarna","paypal pay later","pay in 3","teilzahlung","darlehen","kredit","tilgung","finanzierung","santander","targobank","barclaycard","easycredit","consors finanz"]],
+  ["sparen",["sparplan","depot","trade republic","scalable","comdirect","ing-diba sparen","bausparkasse","tagesgeld"," etf","sparbuch"]],
+  ["wohnen",["miete","wohnungsbau","hausverwaltung","immobilien","vonovia","leg wohnen","hausgeld","grundsteuer","wohnungsgenossenschaft"]],
+  ["energie",["stadtwerke","strom","gas ","eon","e.on","vattenfall","enbw","rwe","naturstrom","lichtblick","tibber","octopus","wasser","abfall","heizung","fernwärme"]],
+  ["versicherung",["versicherung","allianz","huk","axa","ergo","debeka","signal iduna","generali","devk","r+v","cosmos","haftpflicht","hausrat","krankenkasse","tk techniker","aok","barmer","dak"]],
+  ["telekom",["telekom","vodafone","o2 ","telefonica","1&1","congstar","freenet","drillisch","mobilfunk","internet","unitymedia","pyur","fraenk","aldi talk"]],
+  ["abos",["netflix","spotify","disney","amazon prime","prime video","dazn","sky ","apple.com/bill","itunes","youtube premium","google one","icloud","audible","adobe","microsoft 365","chatgpt","openai","anthropic","claude","patreon","rundfunk","ard zdf","beitragsservice","mcfit","fitx","urban sports","fitness","clever fit","zeitung","spiegel"," abo "]],
+  ["lebensmittel",["rewe","edeka","aldi","lidl","kaufland","netto","penny","norma","real ","tegut","globus","hit ","famila","bäcker","baecker","backhaus","metzger","fleischerei","bio company","denns","alnatura","marktkauf","wasgau","combi","nahkauf","flink","gorillas","getir","picnic","knuspr"]],
+  ["drogerie",["dm-drogerie","dm drogerie","dm fil","rossmann","müller","mueller","budni","ikea","action","tedi","kik","woolworth","obi","bauhaus","hornbach","toom","hagebau","bauhaus","depot "]],
+  ["mobilitaet",["aral","shell","esso","jet ","total","agip","tankstelle","star tank","hem ","bft","deutsche bahn","db vertrieb","db fernverkehr","bahn","bvg","mvg","hvv","vrr","kvb","rmv","üstra","deutschlandticket","flixbus","uber","free now","bolt","tier mobility","lime bike","sixt","share now","miles","parken","parkhaus","apcoa","easypark","adac","kfz","werkstatt","atu","reifen","ladestation","ionity","enbw mobility"]],
+  ["gesundheit",["apotheke","arzt","zahnarzt","praxis","klinik","physio","optiker","fielmann","apollo","docmorris","shop apotheke","medikament"]],
+  ["bildung",["schule","kita","kindergarten","universität","hochschule","volkshochschule","vhs","udemy","coursera","thalia","hugendubel","bücher"]],
+  ["restaurant",["restaurant","lieferando","wolt","uber eats","mcdonald","burger king","kfc","subway","starbucks","café","cafe","pizzeria","pizza","döner","doener","imbiss","sushi","vapiano","bar ","kantine","mensa","coffee","nordsee"]],
+  ["shopping",["amazon","amzn","zalando","otto","about you","h&m","h & m","zara","primark","c&a","decathlon","media markt","mediamarkt","saturn","apple store","ebay","etsy","shein","temu","about you","douglas","snipes","deichmann","galeria","tk maxx","mytoys","notebooksbilliger","cyberport","alternate"]],
+  ["freizeit",["kino","cinemaxx","uci kinowelt","cineplex","steam","playstation","nintendo","xbox","eventim","ticketmaster","museum","theater","konzert","schwimmbad","bowling","zoo","freizeitpark"]],
+  ["reisen",["booking.com","airbnb","hotel","expedia","lufthansa","eurowings","ryanair","easyjet","condor","tui","check24 reisen","hrs","ab-in-den-urlaub","ferienwohnung"]],
+  ["geschenke",["spende","unicef","greenpeace","wikimedia","geschenk","gofundme","betterplace"]],
+  ["gebuehren",["entgelt","kontoführung","kontofuehrung","gebühr","gebuehr","zinsen","abschluss","kartenpreis","jahresentgelt"]],
+  ["bargeld",["bargeld","geldautomat"," atm ","auszahlung gaa","gaa ","bargeldauszahlung"]],
+];
+const INCOME_KW = ["gehalt","lohn","bezüge","bezuege","rente","kindergeld","erstattung","gutschrift","rückerstattung","rueckerstattung","zinsgutschrift","dividende","steuer erstattung","finanzamt"];
+
+/* ============================ Speicher ============================ */
+const STORE_KEY = "financepal.v1";
+let memStore = null;
+function load(){
+  let raw=null; try{ raw = localStorage.getItem(STORE_KEY); }catch(e){ raw = memStore; }
+  let d = raw ? JSON.parse(raw) : {};
+  d.tx ||= []; d.loans ||= []; d.rules ||= {}; d.settings ||= {income:0};
+  d.cats = mergeCats(d.cats);
+  return d;
+}
+function mergeCats(saved){
+  const map = Object.fromEntries((saved||[]).map(c=>[c.id,c]));
+  const out = DEFAULT_CATS.map(c=>({...c,...(map[c.id]||{})}));
+  (saved||[]).forEach(c=>{ if(!out.find(o=>o.id===c.id)) out.push(c); });
+  return out;
+}
+function save(){
+  const s = JSON.stringify(DB);
+  try{ localStorage.setItem(STORE_KEY,s); }catch(e){ memStore = s; }
+}
+let DB = load();
+const cat = id => DB.cats.find(c=>c.id===id) || DB.cats.find(c=>c.id==="sonstiges");
+
+/* ============================ Helfer ============================ */
+const fmt = new Intl.NumberFormat("de-DE",{style:"currency",currency:"EUR"});
+const fmt0 = new Intl.NumberFormat("de-DE",{style:"currency",currency:"EUR",maximumFractionDigits:0});
+const eur = v => fmt.format(v);
+const eur0 = v => Math.abs(v)>=1000 ? fmt0.format(v) : fmt.format(v);
+const pct = v => (v*100).toLocaleString("de-DE",{maximumFractionDigits:2})+" %";
+const MONTHS = ["Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"];
+const MON3 = ["Jan","Feb","Mär","Apr","Mai","Jun","Jul","Aug","Sep","Okt","Nov","Dez"];
+const esc = s => String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $ = s => document.querySelector(s);
+const todayISO = () => { const d=new Date(); return iso(d); };
+function iso(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function parseISO(s){ const [y,m,d]=s.split("-").map(Number); return new Date(y,m-1,d); }
+function fmtDate(s){ const d=parseISO(s); return d.toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit",year:"numeric"}); }
+function fmtMonth(ym){ const [y,m]=ym.split("-").map(Number); return MONTHS[m-1]+" "+y; }
+function fmtMonthShort(ym){ const [y,m]=ym.split("-").map(Number); return m===1 ? MON3[0]+" '"+String(y).slice(2) : MON3[m-1]; }
+function addMonths(d,n){ const r=new Date(d.getFullYear(),d.getMonth()+n,1); const last=new Date(r.getFullYear(),r.getMonth()+1,0).getDate(); r.setDate(Math.min(d.getDate(),last)); return r; }
+function addDays(d,n){ const r=new Date(d); r.setDate(r.getDate()+n); return r; }
+const ymOf = s => s.slice(0,7);
+const uid = () => Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
+function hashStr(s){ let h=0; for(let i=0;i<s.length;i++){ h=((h<<5)-h+s.charCodeAt(i))|0; } return (h>>>0).toString(36); }
+function toast(msg){ const t=document.createElement("div"); t.className="toast"; t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(),2600); }
+const r2 = v => Math.round(v*100)/100;
+
+/* ============================ CSV ============================ */
+function decodeFile(buf){
+  try { return new TextDecoder("utf-8",{fatal:true}).decode(buf).replace(/^\uFEFF/,""); }
+  catch(e){ return new TextDecoder("windows-1252").decode(buf); }
+}
+function detectDelimiter(lines){
+  const cands=[";",",","\t","|"]; let best=";",score=-1;
+  for(const d of cands){
+    const counts = lines.slice(0,30).map(l=>splitCSVLine(l,d).length);
+    const max = Math.max(...counts);
+    const freq = counts.filter(c=>c===max).length;
+    const sc = max>1 ? max*freq : 0;
+    if(sc>score){score=sc;best=d;}
+  }
+  return best;
+}
+function splitCSVLine(line,d){
+  const out=[]; let cur="",q=false;
+  for(let i=0;i<line.length;i++){
+    const ch=line[i];
+    if(q){ if(ch==='"'){ if(line[i+1]==='"'){cur+='"';i++;} else q=false; } else cur+=ch; }
+    else if(ch==='"') q=true;
+    else if(ch===d){ out.push(cur); cur=""; }
+    else cur+=ch;
+  }
+  out.push(cur); return out.map(s=>s.trim());
+}
+function splitRecords(text){ // respektiert Zeilenumbrüche in Anführungszeichen
+  const recs=[]; let cur="",q=false;
+  for(let i=0;i<text.length;i++){
+    const ch=text[i];
+    if(ch==='"'){ q=!q; cur+=ch; }
+    else if((ch==="\n"||ch==="\r") && !q){ if(ch==="\r"&&text[i+1]==="\n") i++; recs.push(cur); cur=""; }
+    else cur+= (ch==="\n"||ch==="\r") ? " " : ch;
+  }
+  if(cur.length) recs.push(cur);
+  return recs.filter(r=>r.trim().length);
+}
+function parseCSV(text){
+  const lines = splitRecords(text);
+  const d = detectDelimiter(lines);
+  const rows = lines.map(l=>splitCSVLine(l,d));
+  const maxCols = Math.max(...rows.map(r=>r.length));
+  // Kopfzeile: erste Zeile mit (fast) maximaler Spaltenzahl und typischen Stichwörtern
+  let hi = rows.findIndex(r=>r.length>=maxCols-1 && /datum|date|buchung|valuta|betrag|amount/i.test(r.join(" ")));
+  if(hi<0) hi = rows.findIndex(r=>r.length>=maxCols-1);
+  const header = rows[hi].map((h,i)=>h||("Spalte "+(i+1)));
+  const data = rows.slice(hi+1).filter(r=>r.length>=Math.min(3,header.length) && r.some(c=>c));
+  return {delimiter:d, header, data};
+}
+function guessMapping(header){
+  const H = header.map(h=>h.toLowerCase());
+  const find = (...res) => { for(const re of res){ const i=H.findIndex(h=>re.test(h)); if(i>=0) return i; } return -1; };
+  return {
+    date: find(/^buchungstag$|^buchungsdatum$|^buchung$|^datum$|^date$/, /buchung.*(tag|datum)|^date|datum/, /valuta|wertstellung/),
+    amount: find(/^betrag.*(eur|€)?$|^amount|^umsatz|^brutto$/, /betrag|amount|umsatz|brutto/),
+    merchant: find(/beg(ü|ue)nstigt|empf(ä|ae)nger|zahlungspflichtig|auftraggeber|payee|^name$|counterparty|händler|haendler|merchant/),
+    text: find(/verwendungszweck/,/payment reference|^beschreibung|description|^betreff|zweck|^text$|^details/),
+    text2: find(/buchungstext|^typ$|transaction type|umsatzart|vorgang/),
+  };
+}
+function parseAmount(s){
+  if(s==null) return NaN;
+  let t=String(s).replace(/\s|€|eur/gi,"").replace(/[−–]/g,"-");
+  let neg=false;
+  if(/-$/.test(t)){ neg=true; t=t.slice(0,-1); }
+  if(/^\(.*\)$/.test(t)){ neg=true; t=t.slice(1,-1); }
+  if(/^[SH]$/i.test(t.slice(-1)) && t.length>1){ if(/S$/i.test(t)) neg=true; t=t.slice(0,-1); }
+  if(t.includes(",") && t.includes(".")){
+    if(t.lastIndexOf(",")>t.lastIndexOf(".")) t=t.replace(/\./g,"").replace(",","."); else t=t.replace(/,/g,"");
+  } else if(t.includes(",")) t=t.replace(/\.(?=\d{3})/g,"").replace(",",".");
+  else if(/^-?\d{1,3}(\.\d{3})+$/.test(t)) t=t.replace(/\./g,"");
+  let v=parseFloat(t); if(isNaN(v)) return NaN;
+  return neg ? -Math.abs(v) : v;
+}
+function parseDate(s){
+  if(!s) return null; s=s.trim();
+  let m;
+  if((m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return iso(new Date(+m[1],+m[2]-1,+m[3]));
+  if((m=s.match(/^(\d{1,2})[.\/](\d{1,2})[.\/](\d{2,4})/))){ let y=+m[3]; if(y<100) y+=2000; return iso(new Date(y,+m[2]-1,+m[1])); }
+  if((m=s.match(/^(\d{4})(\d{2})(\d{2})$/))) return iso(new Date(+m[1],+m[2]-1,+m[3]));
+  return null;
+}
+
+/* ============================ Händler & Kategorisierung ============================ */
+function normMerchant(merchant,text){
+  let m = (merchant||"").trim();
+  const t = (text||"");
+  const viaPP = /paypal/i.test(m) || (!m && /paypal/i.test(t));
+  const viaKl = /klarna/i.test(m);
+  if(viaPP || viaKl){
+    const hit = t.match(/(?:ihr einkauf bei|einkauf bei|purchase at|zahlung an)\s+([^,;/·]+)/i);
+    if(hit) m = hit[1].replace(/\s{2,}.*$|\s+\d.*$|\s+ref.*$/i,"").trim();
+    else if(viaPP) m = "PayPal"; else m = "Klarna";
+  }
+  if(!m) m = t.split(/\s{2,}|\/\/|,/)[0] || "Unbekannt";
+  m = m.replace(/\b(gmbh|co\.?|kg|ag|se|e\.?\s?k\.?|ohg|ug|mbh|ltd|inc|s\.?a\.?r\.?l\.?|s\.?c\.?a\.?|et cie|europe|deutschland|germany|sagt danke|filiale|fil\.?|markt|vertriebs|retail|online|payments?)\b\.?/gi," ")
+       .replace(/\b\d{3,}\b/g," ").replace(/[*#]+/g," ").replace(/\s{2,}/g," ").trim();
+  m = m.replace(/[\s,.\-\/&+]+$/,"").replace(/^[\s,.\-\/&+]+/,"");
+  if(!m) m="Unbekannt";
+  if(m.length>32) m=m.slice(0,32).trim();
+  // Schreibweise vereinheitlichen
+  if(m===m.toUpperCase() && m.length>4) m = m.toLowerCase().replace(/(^|\s|-)\S/g,c=>c.toUpperCase());
+  return m;
+}
+const merchantKey = m => m.toLowerCase().replace(/[^a-z0-9äöüß]+/g,"");
+function categorize(tx){
+  const key = merchantKey(tx.merchant);
+  if(DB.rules[key]) return DB.rules[key];
+  const hay = (" "+tx.merchant+" "+tx.text+" ").toLowerCase();
+  if(tx.amount>0){
+    if(KEYWORDS[0][1].some(k=>hay.includes(k))) return "umbuchung";
+    return "einnahmen";
+  }
+  for(const [id,kws] of KEYWORDS){ if(kws.some(k=>hay.includes(k))) return id; }
+  return "sonstiges";
+}
+
+/* ============================ Kredit-Mathematik ============================ */
+// Kreditmodell: kaufbetrag, anzahlung, zins (Sollzins p.a. %), laufzeit (Anzahl Raten), erste (Datum 1. Rate),
+// intervall ("monat" | "30"), rate (optional, überschreibt berechnete Rate), extra (monatl. Sondertilgung)
+function loanPrincipal(l){ return Math.max(0,(+l.kaufbetrag||0)-(+l.anzahlung||0)); }
+function annuity(P,i,n){ if(n<=0) return P; if(i===0) return P/n; return P*i/(1-Math.pow(1+i,-n)); }
+function periodRate(l){ const z=(+l.zins||0)/100; return l.intervall==="30" ? z*30/365 : z/12; }
+function calcRate(l){ return Math.round(annuity(loanPrincipal(l),periodRate(l),Math.max(1,+l.laufzeit||1))*100)/100; }
+function schedule(l){
+  const P = loanPrincipal(l), i = periodRate(l);
+  const rate = (+l.rate>0) ? +l.rate : calcRate(l);
+  const extra = +l.extra||0;
+  const rows=[]; let rest=P; let k=0;
+  const first = parseISO(l.erste);
+  const today = todayISO();
+  while(rest>0.004 && k<600){
+    const date = l.intervall==="30" ? addDays(first,30*k) : addMonths(first,k);
+    const zins = r2(rest*i);
+    let pay = Math.min(r2(rate+extra), r2(rest+zins));
+    // letzte Rate: Rundungsrest ausgleichen
+    if(r2(rest+zins-pay)<0.05) pay = r2(rest+zins);
+    const tilg = r2(pay-zins);
+    rest = r2(rest-tilg);
+    const d = iso(date);
+    rows.push({nr:k+1,date:d,rate:pay,zins,tilg,rest:Math.max(0,rest),paid:d<=today});
+    k++;
+    if(tilg<=0 && k>2) break; // Rate deckt Zinsen nicht
+  }
+  return rows;
+}
+function effRate(l, rows){ // effektiver Jahreszins via IRR (ohne Anzahlung, da nicht finanziert)
+  const P = loanPrincipal(l); if(!P || !rows.length) return 0;
+  const start = l.kaufdatum ? parseISO(l.kaufdatum) : (l.intervall==="30"?addDays(parseISO(l.erste),-30):addMonths(parseISO(l.erste),-1));
+  const t = rows.map(r=>(parseISO(r.date)-start)/864e5/365);
+  const f = y => rows.reduce((s,r,j)=>s+r.rate/Math.pow(1+y,t[j]),0)-P;
+  let lo=-0.5,hi=5; if(f(0)<=0.005) return 0;
+  for(let it=0;it<100;it++){ const mid=(lo+hi)/2; if(f(mid)>0) lo=mid; else hi=mid; }
+  return (lo+hi)/2;
+}
+function loanStats(l){
+  const rows = schedule(l);
+  const P = loanPrincipal(l);
+  const total = r2(rows.reduce((s,r)=>s+r.rate,0));
+  const zinsen = r2(total-P);
+  const paidRows = rows.filter(r=>r.paid);
+  const paid = r2(paidRows.reduce((s,r)=>s+r.rate,0));
+  const restschuld = paidRows.length ? paidRows[paidRows.length-1].rest : P;
+  const next = rows.find(r=>!r.paid);
+  const end = rows.length ? rows[rows.length-1].date : l.erste;
+  const done = !next;
+  const broken = rows.length && rows[rows.length-1].rest>0.01;
+  return {rows,P,total,zinsen,paid,restschuld,next,end,done,eff:effRate(l,rows),rate:rows[0]?.rate||0,broken,offen:r2(total-paid)};
+}
+const PRESETS = [
+  {anbieter:"PayPal", label:"PayPal Später bezahlen (30 Tage)", zins:0, laufzeit:1, intervall:"30"},
+  {anbieter:"PayPal", label:"PayPal Pay in 3", zins:0, laufzeit:3, intervall:"monat"},
+  {anbieter:"PayPal", label:"PayPal Ratenzahlung 6 Mon.", zins:10.87, laufzeit:6, intervall:"monat"},
+  {anbieter:"PayPal", label:"PayPal Ratenzahlung 12 Mon.", zins:10.88, laufzeit:12, intervall:"monat"},
+  {anbieter:"PayPal", label:"PayPal Ratenzahlung 24 Mon.", zins:11.80, laufzeit:24, intervall:"monat"},
+  {anbieter:"Klarna", label:"Klarna Rechnung (30 Tage)", zins:0, laufzeit:1, intervall:"30"},
+  {anbieter:"Klarna", label:"Klarna in 3 Raten", zins:0, laufzeit:3, intervall:"30"},
+  {anbieter:"Klarna", label:"Klarna Finanzierung 12 Mon.", zins:12.54, laufzeit:12, intervall:"monat"},
+  {anbieter:"Klarna", label:"Klarna Finanzierung 24 Mon.", zins:12.54, laufzeit:24, intervall:"monat"},
+  {anbieter:"Bank",   label:"Ratenkredit (Bank)", zins:6.5, laufzeit:48, intervall:"monat"},
+];
+const LOAN_COLORS = ["#4f46e5","#f59e0b","#10b981","#ec4899","#06b6d4","#8b5cf6","#ef4444","#84cc16","#0ea5e9","#f97316"];
+const providerIcon = a => ({PayPal:"🅿️",Klarna:"🩷",Bank:"🏦"})[a]||"💳";
+
+/* ============================ Charts (SVG) ============================ */
+function donut(segs,size=150,thick=22,center=""){
+  const total=segs.reduce((s,x)=>s+x.v,0)||1; const R=(size-thick)/2, C=2*Math.PI*R; let off=0;
+  const arcs = segs.map(s=>{ const len=s.v/total*C; const a=`<circle r="${R}" cx="${size/2}" cy="${size/2}" fill="none" stroke="${s.c}" stroke-width="${thick}" stroke-dasharray="${Math.max(0,len-1.5)} ${C}" stroke-dashoffset="${-off}" transform="rotate(-90 ${size/2} ${size/2})"/>`; off+=len; return a; }).join("");
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><circle r="${R}" cx="${size/2}" cy="${size/2}" fill="none" stroke="var(--card2)" stroke-width="${thick}"/>${arcs}${center}</svg>`;
+}
+function barChart(items,{h=150,stacked=false,colors=[],highlight=-1,fmtv=eur0}={}){
+  // items: [{label, vals:[..]}]
+  const W=Math.max(300,items.length*34), pad=18, top=16;
+  const max = Math.max(1,...items.map(it=>it.vals.reduce((a,b)=>a+b,0)));
+  const bw = (W-8)/items.length;
+  let g="";
+  items.forEach((it,i)=>{
+    let y=h-pad; const x=4+i*bw+bw*0.18, w=bw*0.64;
+    it.vals.forEach((v,j)=>{ const bh=(h-pad-top)*v/max; y-=bh; g+=`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(0,bh).toFixed(1)}" rx="${j===it.vals.length-1?4:0}" fill="${colors[j]||"var(--accent)"}" opacity="${highlight<0||highlight===i?1:.45}"/>`; });
+    g+=`<text x="${(x+w/2).toFixed(1)}" y="${h-4}" text-anchor="middle">${esc(it.label)}</text>`;
+    if(highlight===i) g+=`<text x="${(x+w/2).toFixed(1)}" y="${(y-4).toFixed(1)}" text-anchor="middle" style="fill:var(--text);font-weight:600">${esc(fmtv(it.vals.reduce((a,b)=>a+b,0)))}</text>`;
+  });
+  return `<div style="overflow-x:auto"><svg width="100%" viewBox="0 0 ${W} ${h}" preserveAspectRatio="xMinYMid meet" style="min-width:${Math.min(W,items.length*34)}px;display:block">${g}</svg></div>`;
+}
+
+/* ============================ Zustand / Navigation ============================ */
+const UI = { tab:"home", month:null, group:"cat", open:null, q:"", konto:"all" };
+function months(){ return [...new Set(DB.tx.map(t=>ymOf(t.date)))].sort(); }
+function ensureMonth(){ const ms=months(); if(!UI.month || (UI.month!=="all" && !ms.includes(UI.month))) UI.month = ms.length?ms[ms.length-1]:"all"; }
+function konten(){ return [...new Set(DB.tx.map(t=>t.konto||"Konto"))].sort(); }
+function txIn(ym){ return DB.tx.filter(t=>(ym==="all"||ymOf(t.date)===ym) && (UI.konto==="all"||(t.konto||"Konto")===UI.konto)); }
+function kontoFilter(){
+  const ks=konten(); if(ks.length<2) return "";
+  if(UI.konto!=="all" && !ks.includes(UI.konto)) UI.konto="all";
+  return `<div class="chips" style="justify-content:center;margin:0 0 8px">${["all",...ks].map(k=>`<button class="chip ${UI.konto===k?"on":""}" data-act="konto" data-k="${esc(k)}">${k==="all"?"Alle Konten":esc(k)}</button>`).join("")}</div>`;
+}
+// Umbuchungen zwischen eigenen Konten & doppelte PayPal/Klarna-Abbuchungen erkennen
+function detectTransfers(){
+  const days = (a,b)=>Math.abs(parseISO(a.date)-parseISO(b.date))/864e5;
+  const free = DB.tx.filter(t=>!t.manual && t.cat!=="umbuchung");
+  const used = new Set(); let n=0;
+  // 1) Geld verlässt Konto A und kommt auf Konto B an
+  const neg = free.filter(t=>t.amount<0), pos = free.filter(t=>t.amount>0);
+  neg.forEach(a=>{
+    if(used.has(a.id)) return;
+    const b = pos.find(p=>!used.has(p.id) && (p.konto||"")!==(a.konto||"") && Math.abs(p.amount+a.amount)<0.005 && days(a,p)<=4);
+    if(b){ a.cat="umbuchung"; b.cat="umbuchung"; used.add(a.id); used.add(b.id); n+=2; }
+  });
+  // 2) Bank bucht PayPal/Klarna ab, der eigentliche Einkauf steht im PayPal/Klarna-Export
+  neg.forEach(a=>{
+    if(used.has(a.id) || !a.via) return;
+    const b = neg.find(p=>p!==a && !used.has(p.id) && !p.via && (p.konto||"")!==(a.konto||"") && Math.abs(p.amount-a.amount)<0.005 && days(a,p)<=5);
+    if(b){ a.cat="umbuchung"; used.add(a.id); used.add(b.id); n++; }
+  });
+  return n;
+}
+const isExpense = t => t.amount<0 && cat(t.cat).bedarf!=="ignore";
+const isIncome = t => t.amount>0 && cat(t.cat).bedarf!=="ignore";
+
+const ICONS = {
+  home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
+  tx:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>',
+  loans:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M2.5 10h19M7 15h4"/></svg>',
+  more:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+  plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  up:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>',
+};
+const TABS=[["home","Übersicht"],["tx","Ausgaben"],["loans","Kredite"],["more","Mehr"]];
+function renderTabs(){ $("#tabs").innerHTML = TABS.map(([id,l])=>`<button class="${UI.tab===id?"on":""}" data-tab="${id}">${ICONS[id]}<span>${l}</span></button>`).join(""); }
+function render(){
+  ensureMonth(); renderTabs();
+  const v = {home:viewHome,tx:viewTx,loans:viewLoans,more:viewMore}[UI.tab]();
+  $("#app").innerHTML = v;
+}
+function monthNav(){
+  const ms = months(); if(!ms.length) return "";
+  const lbl = UI.month==="all" ? "Gesamter Zeitraum" : fmtMonth(UI.month);
+  return kontoFilter()+`<div class="monthnav"><button data-act="mprev" aria-label="Vorheriger Monat">‹</button><div class="lbl" data-act="mall">${lbl}</div><button data-act="mnext" aria-label="Nächster Monat">›</button></div>`;
+}
+function emptyState(){
+  return `<div class="card empty"><div class="e">📄</div><h2 style="margin:8px 0 4px">Noch keine Umsätze</h2>
+  <p class="muted">Lade einen CSV-Export deiner Bank, von PayPal oder deiner Kreditkarte hoch. Die App erkennt Spalten, Händler und Kategorien automatisch.</p>
+  <button class="btn" data-act="import">CSV importieren</button><div style="height:8px"></div>
+  <button class="btn sec" data-act="demo">Mit Demo-Daten ausprobieren</button>
+  <p class="small muted" style="margin-top:14px">🔒 Alle Daten bleiben ausschließlich auf deinem Gerät.</p></div>`;
+}
+
+/* ============================ Ansicht: Übersicht ============================ */
+function viewHome(){
+  let h = `<header class="top"><h1>Übersicht</h1><button class="iconbtn" data-act="import" aria-label="CSV importieren">${ICONS.up}</button></header>`;
+  if(!DB.tx.length && !DB.loans.length) return h+emptyState();
+  h += monthNav();
+  const list = txIn(UI.month);
+  const exp = list.filter(isExpense), inc = list.filter(isIncome);
+  const sumE = -exp.reduce((s,t)=>s+t.amount,0), sumI = inc.reduce((s,t)=>s+t.amount,0);
+  const nMonths = UI.month==="all" ? Math.max(1,months().length) : 1;
+  const income = sumI || (+DB.settings.income||0)*nMonths;
+  h += `<div class="kpis">
+    <div class="kpi"><div class="l">Ausgaben</div><div class="v">${eur0(sumE)}</div></div>
+    <div class="kpi"><div class="l">Einnahmen</div><div class="v pos">${eur0(sumI)}</div></div>
+    <div class="kpi"><div class="l">Saldo</div><div class="v ${sumI-sumE>=0?"pos":"neg"}">${eur0(sumI-sumE)}</div></div></div>`;
+
+  // Kategorien-Donut
+  const byCat = groupSum(exp, t=>t.cat);
+  const top = byCat.slice(0,6), rest = byCat.slice(6).reduce((s,x)=>s+x.v,0);
+  const segs = top.map(x=>({v:x.v,c:cat(x.k).color})); if(rest>0) segs.push({v:rest,c:"#cbd5e1"});
+  if(exp.length){
+    h += `<div class="card"><h3>Nach Kategorie</h3><div class="donutwrap">${donut(segs,140,20,`<text x="70" y="66" text-anchor="middle" style="font-size:11px">Ausgaben</text><text x="70" y="84" text-anchor="middle" style="fill:var(--text);font-size:15px;font-weight:700">${esc(eur0(sumE))}</text>`)}
+      <ul class="list grow">${top.map(x=>{const c=cat(x.k);return `<li class="row between small" style="padding:3px 0"><span class="row" style="gap:7px;min-width:0"><i style="width:9px;height:9px;border-radius:3px;background:${c.color};flex:none"></i><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.name)}</span></span><b class="amt">${pct(x.v/sumE).replace(/,\d+/,"")}</b></li>`}).join("")}${rest>0?`<li class="row between small muted" style="padding:3px 0"><span>Weitere</span><b>${pct(rest/sumE).replace(/,\d+/,"")}</b></li>`:""}</ul></div>
+      <div style="height:6px"></div><button class="btn sec sm" data-act="goto" data-tab="tx">Alle Details ›</button></div>`;
+
+    // Fix / Variabel & 50/30/20
+    const art = {fix:0,var:0}, bed={need:0,want:0,save:0};
+    exp.forEach(t=>{const c=cat(t.cat); art[c.art]+= -t.amount; if(bed[c.bedarf]!=null) bed[c.bedarf]+=-t.amount;});
+    h += `<div class="card"><h3>Fix vs. variabel</h3>${stackBar([[art.fix,ART_COL.fix,"Fixkosten"],[art.var,ART_COL.var,"Variabel"]],sumE)}</div>`;
+    h += `<div class="card"><h3>Notwendig · Optional · Sparen</h3>${stackBar([[bed.need,BEDARF_COL.need,"Notwendig"],[bed.want,BEDARF_COL.want,"Optional"],[bed.save,BEDARF_COL.save,"Sparen & Tilgung"]],sumE)}
+      ${income>0?rule503020(bed,income):`<p class="small muted" style="margin:10px 0 0">Tipp: Hinterlege unter „Mehr“ dein Nettoeinkommen, um den Vergleich mit der 50/30/20-Regel zu sehen.</p>`}</div>`;
+  }
+  // Monatsverlauf
+  const ms = months().slice(-12);
+  if(ms.length>1){
+    const items = ms.map(m=>{ const e=DB.tx.filter(t=>ymOf(t.date)===m && isExpense(t)); const f=-e.filter(t=>cat(t.cat).art==="fix").reduce((s,t)=>s+t.amount,0); const v=-e.filter(t=>cat(t.cat).art!=="fix").reduce((s,t)=>s+t.amount,0); return {label:fmtMonthShort(m),vals:[f,v],ym:m}; });
+    const avg = items.reduce((s,i)=>s+i.vals[0]+i.vals[1],0)/items.length;
+    h += `<div class="card"><h3>Monatsverlauf</h3>${barChart(items,{stacked:true,colors:[ART_COL.fix,ART_COL.var],highlight:items.findIndex(i=>i.ym===UI.month)})}
+      <div class="legend"><span><i style="background:var(--fix)"></i>Fix</span><span><i style="background:var(--var)"></i>Variabel</span><span class="muted">Ø ${eur0(avg)} / Monat</span></div></div>`;
+  }
+  // Kredite kurz
+  if(DB.loans.length){
+    const st = DB.loans.map(l=>({l,s:loanStats(l)})).filter(x=>!x.s.done);
+    const rest = st.reduce((s,x)=>s+x.s.offen,0);
+    const free = st.length ? st.map(x=>x.s.end).sort().pop() : null;
+    const ym = UI.month==="all"? todayISO().slice(0,7) : UI.month;
+    const monthRate = DB.loans.reduce((s,l)=>s+loanStats(l).rows.filter(r=>ymOf(r.date)===ym).reduce((a,r)=>a+r.rate,0),0);
+    h += `<div class="card" data-act="goto" data-tab="loans" style="cursor:pointer"><h3>Kredite & Raten</h3>
+      <div class="row between"><div><div class="small muted">Noch offen</div><div style="font-size:22px;font-weight:750">${eur0(rest)}</div></div>
+      <div style="text-align:right"><div class="small muted">Raten ${UI.month==="all"?"diesen Monat":fmtMonth(ym).split(" ")[0]}</div><div style="font-size:22px;font-weight:750">${eur0(monthRate)}</div></div></div>
+      <p class="small muted" style="margin:8px 0 0">${free?`Schuldenfrei voraussichtlich am <b style="color:var(--text)">${fmtDate(free)}</b>`:"Alle Kredite abbezahlt 🎉"}</p></div>`;
+  }
+  return h;
+}
+function stackBar(parts,total){
+  total = total||1;
+  return `<div class="stack">${parts.map(([v,c])=>`<i style="width:${(v/total*100).toFixed(2)}%;background:${c}"></i>`).join("")}</div>
+  <div class="legend">${parts.map(([v,c,l])=>`<span><i style="background:${c}"></i>${l} <b>${eur0(v)}</b> <span class="muted">${Math.round(v/total*100)} %</span></span>`).join("")}</div>`;
+}
+function rule503020(bed,income){
+  const rows=[["need","Notwendig",.5],["want","Optional",.3],["save","Sparen & Tilgung",.2]];
+  return `<div style="margin-top:14px"><div class="small muted" style="margin-bottom:6px">Im Vergleich zur 50/30/20-Regel (Basis: ${eur0(income)} Einnahmen)</div>
+  ${rows.map(([k,l,target])=>{ const share=bed[k]/income; const ok = k==="save" ? share>=target : share<=target;
+    return `<div style="margin:8px 0"><div class="row between small"><span>${l}</span><span><b>${Math.round(share*100)} %</b> <span class="muted">/ Ziel ${k==="save"?"≥":"≤"} ${target*100} %</span> ${ok?"✅":"⚠️"}</span></div>
+    <div class="bar" style="position:relative"><i style="width:${Math.min(100,share*100)}%;background:${BEDARF_COL[k]}"></i><b style="position:absolute;left:${target*100}%;top:-2px;width:2px;height:10px;background:var(--text);opacity:.5"></b></div></div>`;}).join("")}</div>`;
+}
+function groupSum(list,keyFn){
+  const m=new Map(); list.forEach(t=>{const k=keyFn(t); const o=m.get(k)||{k,v:0,n:0,tx:[]}; o.v+=-t.amount; o.n++; o.tx.push(t); m.set(k,o);});
+  return [...m.values()].sort((a,b)=>b.v-a.v);
+}
+
+/* ============================ Ansicht: Ausgaben ============================ */
+const GROUPS=[["cat","Kategorie"],["merchant","Laden"],["art","Fix/Variabel"],["bedarf","Notwendig/Optional"],["month","Monat"],["konto","Konto"],["list","Liste"]];
+function viewTx(){
+  let h = `<header class="top"><h1>Ausgaben</h1><button class="iconbtn" data-act="import" aria-label="CSV importieren">${ICONS.up}</button></header>`;
+  if(!DB.tx.length) return h+emptyState();
+  h += monthNav();
+  h += `<div class="seg">${GROUPS.map(([k,l])=>`<button class="${UI.group===k?"on":""}" data-act="group" data-g="${k}">${l}</button>`).join("")}</div>`;
+  h += `<input class="search" id="q" placeholder="Suchen (Laden, Text, Betrag)…" value="${esc(UI.q)}">`;
+  h += `<div id="txbody">${txBody()}</div>`;
+  return h;
+}
+function txBody(){
+  let list = txIn(UI.month);
+  const q = UI.q.trim().toLowerCase();
+  if(q) list = list.filter(t=>(t.merchant+" "+t.text+" "+cat(t.cat).name+" "+String(t.amount).replace(".",",")).toLowerCase().includes(q));
+  const exp = list.filter(isExpense);
+  const total = -exp.reduce((s,t)=>s+t.amount,0);
+  if(UI.group==="list"){
+    const sorted=[...list].sort((a,b)=>b.date.localeCompare(a.date)||a.amount-b.amount);
+    return `<div class="card"><h3>${sorted.length} Umsätze</h3><ul class="list">${sorted.map(txItem).join("")||'<li class="muted small">Keine Treffer</li>'}</ul></div>`;
+  }
+  const kf = {cat:t=>t.cat, merchant:t=>t.merchant, art:t=>cat(t.cat).art, bedarf:t=>cat(t.cat).bedarf, month:t=>ymOf(t.date), konto:t=>t.konto||"Konto"}[UI.group];
+  let groups = groupSum(exp,kf);
+  if(UI.group==="month") groups.sort((a,b)=>b.k.localeCompare(a.k));
+  const meta = g => {
+    if(UI.group==="cat"){ const c=cat(g.k); return {icon:c.icon,color:c.color,name:c.name,sub:`<span class="tag ${c.art}">${c.art==="fix"?"Fix":"Variabel"}</span> <span class="tag">${BEDARF[c.bedarf]||""}</span>`}; }
+    if(UI.group==="merchant"){ const c=cat(g.tx[0].cat); return {icon:c.icon,color:c.color,name:g.k,sub:esc(c.name)}; }
+    if(UI.group==="art") return {icon:g.k==="fix"?"📌":"〰️",color:ART_COL[g.k],name:ART[g.k],sub:""};
+    if(UI.group==="bedarf") return {icon:{need:"✅",want:"✨",save:"🐷"}[g.k],color:BEDARF_COL[g.k],name:BEDARF[g.k],sub:""};
+    if(UI.group==="konto") return {icon:"🏦",color:"var(--accent)",name:g.k,sub:""};
+    return {icon:"🗓️",color:"var(--accent)",name:fmtMonth(g.k),sub:""};
+  };
+  const max = groups[0]?.v||1;
+  let h = `<div class="card"><div class="row between"><h3 style="margin:0">${groups.length} Gruppen</h3><b class="amt">${eur(total)}</b></div><ul class="list" style="margin-top:6px">`;
+  groups.forEach(g=>{
+    const m = meta(g); const key=UI.group+":"+g.k; const open = UI.open===key;
+    h += `<li class="item" data-act="opengroup" data-k="${esc(key)}"><div class="dot" style="background:color-mix(in srgb,${m.color} 16%,transparent)">${m.icon}</div>
+      <div class="grow"><div class="row between"><span class="t">${esc(m.name)}</span><span class="amt">${eur(g.v)}</span></div>
+      <div class="row between"><span class="s">${g.n} Umsätze ${m.sub?"· "+m.sub:""}</span><span class="s">${total?Math.round(g.v/total*100):0} %</span></div>
+      <div class="bar"><i style="width:${(g.v/max*100).toFixed(1)}%;background:${m.color}"></i></div></div></li>`;
+    if(open){
+      const sub = UI.group==="merchant" ? "" : merchantSummary(g.tx);
+      h += `<li style="padding:4px 0 10px 48px">${sub}<ul class="list">${g.tx.sort((a,b)=>b.date.localeCompare(a.date)).map(txItem).join("")}</ul></li>`;
+    }
+  });
+  h += `</ul></div>`;
+  const inc = list.filter(isIncome);
+  if(inc.length && !q) h += `<div class="card"><div class="row between"><h3 style="margin:0">Einnahmen</h3><b class="amt pos">${eur(inc.reduce((s,t)=>s+t.amount,0))}</b></div><ul class="list" style="margin-top:6px">${inc.sort((a,b)=>b.amount-a.amount).slice(0,8).map(txItem).join("")}</ul></div>`;
+  return h;
+}
+function merchantSummary(list){
+  const g = groupSum(list,t=>t.merchant).slice(0,5);
+  return `<div class="small muted" style="margin:2px 0 4px">Top-Läden: ${g.map(x=>`${esc(x.k)} <b style="color:var(--text)">${eur0(x.v)}</b>`).join(" · ")}</div>`;
+}
+function txItem(t){
+  const c=cat(t.cat);
+  return `<li class="item" data-act="edittx" data-id="${t.id}"><div class="dot" style="background:color-mix(in srgb,${c.color} 16%,transparent)">${c.icon}</div>
+   <div class="grow"><div class="t">${esc(t.merchant)}</div><div class="s">${fmtDate(t.date)} · ${esc(c.name)}${konten().length>1?" · "+esc(t.konto||"Konto"):""}${t.text?" · "+esc(t.text):""}</div></div>
+   <div class="amt ${t.amount>0?"pos":""}">${eur(t.amount)}</div></li>`;
+}
+
+/* ============================ Ansicht: Kredite ============================ */
+function viewLoans(){
+  let h = `<header class="top"><h1>Kredite</h1><button class="iconbtn" data-act="newloan" aria-label="Kredit hinzufügen">${ICONS.plus}</button></header>`;
+  if(!DB.loans.length) return h+`<div class="card empty"><div class="e">💳</div><h2 style="margin:8px 0 4px">Keine Kredite erfasst</h2>
+    <p class="muted">Erfasse Ratenkäufe von PayPal, Klarna oder deiner Bank. Die App berechnet Tilgungsplan, Zinskosten, effektiven Jahreszins und wann alles abbezahlt ist.</p>
+    <button class="btn" data-act="newloan">Kredit hinzufügen</button></div>`;
+  const all = DB.loans.map((l,i)=>({l,s:loanStats(l),c:LOAN_COLORS[i%LOAN_COLORS.length]}));
+  const active = all.filter(x=>!x.s.done);
+  const offen = active.reduce((s,x)=>s+x.s.offen,0);
+  const restP = active.reduce((s,x)=>s+x.s.restschuld,0);
+  const zinsen = all.reduce((s,x)=>s+x.s.zinsen,0);
+  const free = active.length ? active.map(x=>x.s.end).sort().pop() : null;
+  const thisM = todayISO().slice(0,7);
+  const rateM = all.reduce((s,x)=>s+x.s.rows.filter(r=>ymOf(r.date)===thisM).reduce((a,r)=>a+r.rate,0),0);
+  h += `<div class="card"><div class="small muted">Noch zu zahlen (inkl. Zinsen)</div><div class="big">${eur(offen)}</div>
+    <div class="small muted">davon Restschuld ${eur(restP)} · Zinsen gesamt ${eur(zinsen)}</div>
+    <div class="kpis" style="margin-top:12px;grid-template-columns:1fr 1fr">
+      <div class="kpi" style="background:var(--card2);box-shadow:none"><div class="l">Raten diesen Monat</div><div class="v">${eur(rateM)}</div></div>
+      <div class="kpi" style="background:var(--card2);box-shadow:none"><div class="l">Schuldenfrei am</div><div class="v">${free?fmtDate(free):"✅ jetzt"}</div></div></div></div>`;
+  // Prognose: monatliche Belastung
+  if(active.length){
+    const start = new Date(); start.setDate(1);
+    const endD = parseISO(free); const n = Math.min(36,(endD.getFullYear()-start.getFullYear())*12+endD.getMonth()-start.getMonth()+1);
+    const items=[]; for(let k=0;k<Math.max(1,n);k++){ const ym=iso(addMonths(start,k)).slice(0,7); items.push({label:fmtMonthShort(ym),vals:all.map(x=>x.s.rows.filter(r=>ymOf(r.date)===ym).reduce((a,r)=>a+r.rate,0))}); }
+    h += `<div class="card"><h3>Prognose: Raten pro Monat</h3>${barChart(items,{colors:all.map(x=>x.c),highlight:0})}
+      <div class="legend">${all.filter(x=>!x.s.done).map(x=>`<span><i style="background:${x.c}"></i>${esc(x.l.name)}</span>`).join("")}</div></div>`;
+    // Zeitstrahl
+    const t0 = start.getTime(), t1 = parseISO(free).getTime()+864e5*15;
+    h += `<div class="card"><h3>Zeitstrahl bis schuldenfrei</h3>${active.sort((a,b)=>a.s.end.localeCompare(b.s.end)).map(x=>{
+      const a = Math.max(0,(parseISO(x.l.erste).getTime()-t0)/(t1-t0)), b=Math.min(1,(parseISO(x.s.end).getTime()-t0)/(t1-t0));
+      return `<div style="margin:9px 0"><div class="row between small"><span>${esc(x.l.name)}</span><span class="muted">bis ${fmtDate(x.s.end)}</span></div>
+      <div style="position:relative;height:8px;background:var(--card2);border-radius:9px;margin-top:4px"><i style="position:absolute;left:${(a*100).toFixed(1)}%;width:${Math.max(2,(b-a)*100).toFixed(1)}%;top:0;bottom:0;background:${x.c};border-radius:9px"></i></div></div>`;}).join("")}
+      <div class="row between small muted"><span>${MON3[start.getMonth()]} ${start.getFullYear()}</span><span>${fmtDate(free)}</span></div></div>`;
+  }
+  h += `<div class="card"><h3>Alle Kredite</h3><ul class="list">${all.sort((a,b)=>(a.s.done-b.s.done)||a.s.end.localeCompare(b.s.end)).map(x=>{
+    const prog = x.s.total ? x.s.paid/x.s.total : 1;
+    return `<li class="item" data-act="loan" data-id="${x.l.id}"><div class="dot" style="background:color-mix(in srgb,${x.c} 16%,transparent)">${providerIcon(x.l.anbieter)}</div>
+    <div class="grow"><div class="row between"><span class="t">${esc(x.l.name)}</span><span class="amt">${x.s.done?"✅ bezahlt":eur(x.s.offen)}</span></div>
+    <div class="s">${esc(x.l.anbieter)} · ${x.s.rows.length}× ${eur(x.s.rate)} · ${x.l.zins>0?pct(x.l.zins/100)+" Zins":"zinsfrei"}</div>
+    <div class="bar"><i style="width:${(prog*100).toFixed(1)}%;background:${x.c}"></i></div>
+    <div class="row between" style="margin-top:3px"><span class="s">${Math.round(prog*100)} % bezahlt · Ende ${fmtDate(x.s.end)}</span><span class="s">${x.s.done?"":(x.s.next?"nächste "+fmtDate(x.s.next.date).slice(0,6):"")}</span></div></div></li>`;}).join("")}</ul></div>`;
+  return h;
+}
+
+/* ============================ Ansicht: Mehr ============================ */
+function viewMore(){
+  const cats = DB.cats.filter(c=>!["einnahmen","umbuchung"].includes(c.id));
+  const rules = Object.entries(DB.rules);
+  return `<header class="top"><h1>Mehr</h1></header>
+  <div class="card"><h3>Budget</h3>
+    <label class="field"><span>Monatliches Nettoeinkommen (für 50/30/20, falls nicht im CSV)</span><input type="number" inputmode="decimal" id="income" value="${DB.settings.income||""}" placeholder="z. B. 2800"></label>
+    <p class="small muted" style="margin:0">50/30/20-Regel: höchstens 50 % für Notwendiges, 30 % für Optionales (Wünsche), mindestens 20 % zum Sparen und Schulden tilgen.</p></div>
+  <div class="card"><h3>Kategorien</h3><p class="small muted" style="margin:0 0 8px">Tippe auf eine Kategorie, um festzulegen, ob sie fix/variabel und notwendig/optional ist.</p>
+    <ul class="list">${cats.map(c=>`<li class="item" data-act="editcat" data-id="${c.id}"><div class="dot" style="background:color-mix(in srgb,${c.color} 16%,transparent)">${c.icon}</div><div class="grow"><div class="t">${esc(c.name)}</div><div class="s"><span class="tag ${c.art}">${c.art==="fix"?"Fix":"Variabel"}</span> <span class="tag">${BEDARF[c.bedarf]}</span></div></div><span class="muted">›</span></li>`).join("")}</ul></div>
+  <div class="card"><h3>Gelernte Händler-Regeln (${rules.length})</h3>${rules.length?`<ul class="list">${rules.map(([k,v])=>`<li class="item" data-act="delrule" data-k="${esc(k)}"><div class="grow"><div class="t">${esc(k)}</div><div class="s">→ ${esc(cat(v).name)}</div></div><span class="muted small">Entfernen</span></li>`).join("")}</ul>`:`<p class="small muted" style="margin:0">Wenn du die Kategorie eines Umsatzes änderst, kann sich die App den Händler merken.</p>`}</div>
+  <div class="card"><h3>Daten</h3>
+    <button class="btn sec" data-act="import">CSV importieren</button><div style="height:8px"></div>
+    <button class="btn sec" data-act="export">Backup exportieren (JSON)</button><div style="height:8px"></div>
+    <button class="btn sec" data-act="restore">Backup wiederherstellen</button><div style="height:8px"></div>
+    <button class="btn sec" data-act="demo">Demo-Daten laden</button><div style="height:8px"></div>
+    <button class="btn danger" data-act="wipe">Alle Daten löschen</button>
+    <p class="small muted" style="margin:12px 0 0">${DB.tx.length} Umsätze · ${DB.loans.length} Kredite · gespeichert nur lokal auf diesem Gerät.</p></div>
+  <p class="small muted" style="text-align:center">FinancePal · Version 1.0</p>`;
+}
+
+/* ============================ Sheets ============================ */
+function openSheet(html,onMount){
+  closeSheet();
+  const bg=document.createElement("div"); bg.className="sheet-bg"; bg.id="sheet";
+  bg.innerHTML=`<div class="sheet"><div class="grab"></div>${html}</div>`;
+  bg.addEventListener("click",e=>{ if(e.target===bg) closeSheet(); });
+  document.body.appendChild(bg); document.body.style.overflow="hidden";
+  onMount && onMount(bg);
+}
+function closeSheet(){ const s=$("#sheet"); if(s) s.remove(); document.body.style.overflow=""; }
+
+function ask(msg,yesLabel,onYes){
+  openSheet(`<h2>${esc(msg)}</h2><div style="height:8px"></div><button class="btn danger" id="ask_yes">${esc(yesLabel)}</button><div style="height:8px"></div><button class="btn sec" data-act="close">Abbrechen</button>`,
+    bg=>bg.querySelector("#ask_yes").addEventListener("click",()=>{ closeSheet(); onYes(); }));
+}
+let PENDING=null;
+function importSheet(parsed,fileName){
+  const map = guessMapping(parsed.header);
+  PENDING = {parsed,map,invert:false,fileName};
+  const opts = sel => `<option value="-1">— keine —</option>`+parsed.header.map((h,i)=>`<option value="${i}" ${sel===i?"selected":""}>${esc(h)}</option>`).join("");
+  const pv = parsed.data.slice(0,5);
+  openSheet(`<h2>CSV importieren</h2><p class="small muted" style="margin:0">${esc(fileName)} · ${parsed.data.length} Zeilen · Trennzeichen „${parsed.delimiter==="\t"?"Tab":parsed.delimiter}“</p>
+   <div class="pv" style="margin-top:10px"><table><tr>${parsed.header.map(h=>`<th>${esc(h)}</th>`).join("")}</tr>${pv.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></div>
+   <div class="grid2">
+    <label class="field"><span>Datum</span><select id="m_date">${opts(map.date)}</select></label>
+    <label class="field"><span>Betrag</span><select id="m_amount">${opts(map.amount)}</select></label>
+    <label class="field"><span>Laden / Empfänger</span><select id="m_merchant">${opts(map.merchant)}</select></label>
+    <label class="field"><span>Verwendungszweck</span><select id="m_text">${opts(map.text)}</select></label>
+    <label class="field"><span>Buchungsart (optional)</span><select id="m_text2">${opts(map.text2)}</select></label></div>
+   <label class="field"><span>Konto (für mehrere Konten, z. B. „Girokonto Sparkasse“, „PayPal“, „Kreditkarte“)</span><input id="m_konto" list="kontolist" value="${esc(guessKonto(parsed,fileName))}"><datalist id="kontolist">${konten().map(k=>`<option value="${esc(k)}">`).join("")}</datalist></label>
+   <label class="check"><input type="checkbox" id="m_invert"> Ausgaben stehen als positive Beträge in der Datei (z. B. Kreditkarte)</label>
+   <div id="m_info" class="hint"></div>
+   <button class="btn" data-act="doimport">Importieren</button><div style="height:8px"></div><button class="btn sec" data-act="close">Abbrechen</button>`,
+   bg=>{ bg.querySelectorAll("select,input").forEach(el=>el.addEventListener("change",updateImportInfo)); updateImportInfo(); });
+}
+function guessKonto(parsed,fileName){
+  const h=(parsed.header.join(" ")+" "+fileName).toLowerCase();
+  if(/brutto|paypal/.test(h)) return "PayPal";
+  if(/klarna/.test(h)) return "Klarna";
+  for(const [re,n] of [[/sparkasse|beguenstigter\/zahlungspflichtiger/,"Sparkasse"],[/dkb/,"DKB"],[/\bing\b|ing-diba/,"ING"],[/n26|payee/,"N26"],[/comdirect/,"comdirect"],[/volksbank|vr-?bank/,"Volksbank"],[/postbank/,"Postbank"],[/commerzbank/,"Commerzbank"],[/deutsche bank/,"Deutsche Bank"],[/amex|american express/,"Amex"],[/kreditkarte|visa|mastercard/,"Kreditkarte"]]) if(re.test(h)) return n;
+  return konten().length? "" : "Girokonto";
+}
+function readMapping(){ return {konto:($("#m_konto")?.value||"").trim()||"Konto",date:+$("#m_date").value,amount:+$("#m_amount").value,merchant:+$("#m_merchant").value,text:+$("#m_text").value,text2:+$("#m_text2").value,invert:$("#m_invert").checked}; }
+function buildTx(parsed,m){
+  const out=[]; let bad=0;
+  parsed.data.forEach(r=>{
+    const date = parseDate(r[m.date]); let amount = parseAmount(r[m.amount]);
+    if(!date || isNaN(amount) || amount===0){ bad++; return; }
+    if(m.invert) amount=-amount;
+    const rawM = m.merchant>=0 ? r[m.merchant] : ""; const text = [(m.text>=0 ? r[m.text] : ""),(m.text2>=0 && m.text2!==m.text ? r[m.text2] : "")].filter(Boolean).join(" · ").replace(/\s+/g," ").trim();
+    const merchant = normMerchant(rawM,text);
+    const t = {date,amount:r2(amount),merchant,text:text.slice(0,140),konto:m.konto};
+    const raw=(rawM+" "+text).toLowerCase();
+    if(m.konto.toLowerCase().indexOf("paypal")<0 && /paypal/.test(raw)) t.via="paypal";
+    else if(m.konto.toLowerCase().indexOf("klarna")<0 && /klarna/.test(raw)) t.via="klarna";
+    t.hash = hashStr(m.konto+"|"+date+"|"+t.amount+"|"+(rawM||"")+"|"+text);
+    out.push(t);
+  });
+  return {out,bad};
+}
+function updateImportInfo(){
+  const m = readMapping();
+  if(m.date<0||m.amount<0){ $("#m_info").innerHTML="Bitte mindestens die Spalten <b>Datum</b> und <b>Betrag</b> zuordnen."; return; }
+  const {out,bad} = buildTx(PENDING.parsed,m);
+  const exist = new Set(DB.tx.map(t=>t.hash));
+  const neu = out.filter(t=>!exist.has(t.hash));
+  const e = neu.filter(t=>t.amount<0).length;
+  $("#m_info").innerHTML = `<b>${neu.length}</b> neue Umsätze erkannt (${e} Ausgaben, ${neu.length-e} Eingänge)${out.length-neu.length?`, ${out.length-neu.length} bereits vorhanden`:""}${bad?`, ${bad} Zeilen übersprungen`:""}.`
+    + (out[0]?`<div class="small muted" style="margin-top:6px">Beispiel: ${fmtDate(out[0].date)} · ${esc(out[0].merchant)} · ${eur(out[0].amount)}</div>`:"");
+}
+function doImport(){
+  const m = readMapping(); if(m.date<0||m.amount<0) return toast("Datum und Betrag zuordnen");
+  const {out} = buildTx(PENDING.parsed,m);
+  const exist = new Set(DB.tx.map(t=>t.hash)); let n=0;
+  out.forEach(t=>{ if(exist.has(t.hash)) return; exist.add(t.hash); t.id=uid(); t.cat=categorize(t); DB.tx.push(t); n++; });
+  const tr = detectTransfers();
+  save(); closeSheet();
+  const ms=months(); UI.month = ms[ms.length-1]||"all";
+  render(); toast(`${n} Umsätze importiert`+(tr?` · ${tr} Umbuchungen erkannt`:""));
+}
+
+function txSheet(id){
+  const t = DB.tx.find(x=>x.id===id); if(!t) return;
+  const sameCount = DB.tx.filter(x=>merchantKey(x.merchant)===merchantKey(t.merchant)).length;
+  openSheet(`<h2>${esc(t.merchant)}</h2><div class="row between"><span class="muted">${fmtDate(t.date)}</span><b class="big" style="font-size:26px">${eur(t.amount)}</b></div>
+   <p class="small muted">${esc(t.konto||"Konto")}${t.text?" · "+esc(t.text):""}</p>
+   <label class="field"><span>Laden / Händler</span><input id="t_merchant" value="${esc(t.merchant)}"></label>
+   <div class="field"><span>Kategorie</span><div class="chips" id="t_cats">${DB.cats.map(c=>`<button class="chip ${c.id===t.cat?"on":""}" data-c="${c.id}">${c.icon} ${esc(c.name)}</button>`).join("")}</div></div>
+   <label class="check"><input type="checkbox" id="t_rule" checked> Für alle ${sameCount>1?sameCount+" Umsätze von":"künftigen Umsätze von"} „${esc(t.merchant)}“ merken</label>
+   <button class="btn" data-act="savetx" data-id="${t.id}">Speichern</button><div style="height:8px"></div>
+   <button class="btn danger" data-act="deltx" data-id="${t.id}">Umsatz löschen</button>`,
+   bg=>bg.querySelectorAll("#t_cats .chip").forEach(b=>b.addEventListener("click",()=>{ bg.querySelectorAll("#t_cats .chip").forEach(x=>x.classList.remove("on")); b.classList.add("on"); })));
+}
+function saveTx(id){
+  const t = DB.tx.find(x=>x.id===id); const c = $("#t_cats .chip.on").dataset.c;
+  const oldKey = merchantKey(t.merchant);
+  const newName = $("#t_merchant").value.trim()||t.merchant;
+  if($("#t_rule").checked){
+    DB.tx.forEach(x=>{ if(merchantKey(x.merchant)===oldKey){ x.cat=c; x.merchant=newName; x.manual=true; } });
+    DB.rules[merchantKey(newName)] = c;
+  } else { t.cat=c; t.merchant=newName; t.manual=true; }
+  save(); closeSheet(); render();
+}
+
+function catSheet(id){
+  const c = cat(id);
+  openSheet(`<h2>${c.icon} ${esc(c.name)}</h2>
+  <div class="field"><span>Rhythmus</span><div class="seg" id="c_art">${Object.entries(ART).map(([k,l])=>`<button class="${c.art===k?"on":""}" data-v="${k}">${l}</button>`).join("")}</div></div>
+  <div class="field"><span>Notwendigkeit (50/30/20)</span><div class="seg" id="c_bed">${Object.entries(BEDARF).map(([k,l])=>`<button class="${c.bedarf===k?"on":""}" data-v="${k}">${l}</button>`).join("")}</div></div>
+  <button class="btn" data-act="savecat" data-id="${c.id}">Speichern</button>`,
+  bg=>bg.querySelectorAll(".seg").forEach(s=>s.querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{s.querySelectorAll("button").forEach(x=>x.classList.remove("on")); b.classList.add("on");}))));
+}
+
+function loanForm(l){
+  const isNew = !l;
+  l = l || {id:uid(),name:"",anbieter:"PayPal",kaufdatum:todayISO(),kaufbetrag:"",anzahlung:0,zins:0,laufzeit:3,intervall:"monat",erste:iso(addMonths(new Date(),1)),rate:"",extra:0};
+  openSheet(`<h2>${isNew?"Neuer Kredit":"Kredit bearbeiten"}</h2>
+   <div class="field"><span>Vorlage (füllt typische Konditionen aus, bitte mit deinem Vertrag abgleichen)</span><div class="chips">${PRESETS.map((p,i)=>`<button class="chip" data-preset="${i}">${esc(p.label)}</button>`).join("")}</div></div>
+   <label class="field"><span>Bezeichnung</span><input id="l_name" value="${esc(l.name)}" placeholder="z. B. iPhone über Klarna"></label>
+   <div class="grid2">
+    <label class="field"><span>Anbieter</span><select id="l_anbieter">${["PayPal","Klarna","Bank","Sonstiges"].map(a=>`<option ${l.anbieter===a?"selected":""}>${a}</option>`).join("")}</select></label>
+    <label class="field"><span>Kaufdatum</span><input type="date" id="l_kaufdatum" value="${l.kaufdatum||""}"></label>
+    <label class="field"><span>Kaufbetrag (€)</span><input type="number" step="0.01" inputmode="decimal" id="l_kaufbetrag" value="${l.kaufbetrag}"></label>
+    <label class="field"><span>Anzahlung (€)</span><input type="number" step="0.01" inputmode="decimal" id="l_anzahlung" value="${l.anzahlung||0}"></label>
+    <label class="field"><span>Sollzins p. a. (%)</span><input type="number" step="0.01" inputmode="decimal" id="l_zins" value="${l.zins}"></label>
+    <label class="field"><span>Laufzeit (Anzahl Raten)</span><input type="number" step="1" inputmode="numeric" id="l_laufzeit" value="${l.laufzeit}"></label>
+    <label class="field"><span>Zahlungsrhythmus</span><select id="l_intervall"><option value="monat" ${l.intervall==="monat"?"selected":""}>monatlich</option><option value="30" ${l.intervall==="30"?"selected":""}>alle 30 Tage</option></select></label>
+    <label class="field"><span>Erste Rate am</span><input type="date" id="l_erste" value="${l.erste}"></label>
+    <label class="field"><span>Rate laut Vertrag (€, optional)</span><input type="number" step="0.01" inputmode="decimal" id="l_rate" value="${l.rate||""}" placeholder="wird berechnet"></label>
+    <label class="field"><span>Sondertilgung / Monat (€)</span><input type="number" step="0.01" inputmode="decimal" id="l_extra" value="${l.extra||0}"></label>
+   </div>
+   <div id="l_preview" class="hint"></div>
+   <button class="btn" data-act="saveloan" data-id="${l.id}" data-new="${isNew?1:0}">Speichern</button>
+   ${isNew?"":`<div style="height:8px"></div><button class="btn danger" data-act="delloan" data-id="${l.id}">Kredit löschen</button>`}`,
+  bg=>{
+    bg.querySelectorAll("input,select").forEach(el=>el.addEventListener("input",loanPreview));
+    bg.querySelectorAll("[data-preset]").forEach(b=>b.addEventListener("click",()=>{
+      const p=PRESETS[+b.dataset.preset];
+      $("#l_anbieter").value=p.anbieter; $("#l_zins").value=p.zins; $("#l_laufzeit").value=p.laufzeit; $("#l_intervall").value=p.intervall; $("#l_rate").value="";
+      const kd = $("#l_kaufdatum").value ? parseISO($("#l_kaufdatum").value) : new Date();
+      // Klarna in 3 Raten: 1. Rate beim Kauf; Rechnung/Später: nach 30 Tagen; sonst: 1 Monat nach Kauf
+      $("#l_erste").value = iso(p.label.includes("in 3 Raten") ? kd : p.intervall==="30" ? addDays(kd,30) : addMonths(kd,1));
+      if(!$("#l_name").value) $("#l_name").placeholder = p.label;
+      bg.querySelectorAll("[data-preset]").forEach(x=>x.classList.toggle("on",x===b));
+      loanPreview();
+    }));
+    loanPreview();
+  });
+}
+function readLoan(id){
+  return {id, name:$("#l_name").value.trim()||$("#l_name").placeholder||"Kredit", anbieter:$("#l_anbieter").value, kaufdatum:$("#l_kaufdatum").value,
+    kaufbetrag:+$("#l_kaufbetrag").value||0, anzahlung:+$("#l_anzahlung").value||0, zins:+$("#l_zins").value||0, laufzeit:Math.max(1,parseInt($("#l_laufzeit").value)||1),
+    intervall:$("#l_intervall").value, erste:$("#l_erste").value||todayISO(), rate:+$("#l_rate").value||"", extra:+$("#l_extra").value||0};
+}
+function loanPreview(){
+  const l = readLoan("x"); const el=$("#l_preview");
+  if(!l.kaufbetrag){ el.innerHTML="Gib Kaufbetrag, Zins und Laufzeit ein – die Vorschau erscheint hier."; return; }
+  const s = loanStats(l);
+  el.innerHTML = `Darlehen <b>${eur(s.P)}</b> · Rate <b>${eur(s.rate)}</b> × ${s.rows.length}<br>Gesamtbetrag <b>${eur(s.total)}</b> · Zinsen <b>${eur(s.zinsen)}</b><br>Effektiver Jahreszins ≈ <b>${pct(s.eff)}</b> · abbezahlt am <b>${fmtDate(s.end)}</b>`
+   + (s.broken?`<br><span class="neg">⚠️ Die Rate deckt die Zinsen nicht – bitte Rate prüfen.</span>`:"");
+}
+function loanDetail(id){
+  const l = DB.loans.find(x=>x.id===id); const s=loanStats(l);
+  const prog = s.total? s.paid/s.total:1;
+  openSheet(`<div class="row between"><h2>${providerIcon(l.anbieter)} ${esc(l.name)}</h2><button class="btn sec sm" data-act="editloan" data-id="${l.id}">Bearbeiten</button></div>
+   <div class="card" style="margin-top:0"><div class="row between"><div><div class="small muted">${s.done?"Abbezahlt am":"Abbezahlt am"}</div><div style="font-size:22px;font-weight:750">${fmtDate(s.end)}</div></div>
+   <div style="text-align:right"><div class="small muted">Noch offen</div><div style="font-size:22px;font-weight:750">${eur(s.offen)}</div></div></div>
+   <div class="bar" style="height:10px;margin-top:12px"><i style="width:${(prog*100).toFixed(1)}%;background:var(--accent)"></i></div>
+   <div class="row between small muted" style="margin-top:4px"><span>${eur(s.paid)} bezahlt</span><span>${Math.round(prog*100)} %</span></div></div>
+   <div class="card"><div class="grid2 small" style="gap:8px 12px">
+    ${[["Kaufbetrag",eur(l.kaufbetrag)],["Anzahlung",eur(l.anzahlung||0)],["Darlehensbetrag",eur(s.P)],["Restschuld (Tilgung)",eur(s.restschuld)],["Sollzins p. a.",pct((l.zins||0)/100)],["Eff. Jahreszins",pct(s.eff)],["Rate",eur(s.rate)+(l.extra?` + ${eur(l.extra)}`:"")],["Anzahl Raten",s.rows.length+" ("+(l.intervall==="30"?"alle 30 Tage":"monatlich")+")"],["Gesamtbetrag",eur(s.total)],["Zinskosten",eur(s.zinsen)],["Erste Rate",fmtDate(l.erste)],["Nächste Rate",s.next?fmtDate(s.next.date):"—"]].map(([k,v])=>`<div><div class="muted">${k}</div><b>${v}</b></div>`).join("")}
+   </div></div>
+   <div class="card"><h3>Tilgungsplan</h3><div style="max-height:46vh;overflow:auto"><table class="plan"><tr><th>Fällig</th><th>Rate</th><th>Zins</th><th>Tilgung</th><th>Rest</th></tr>
+   ${s.rows.map(r=>`<tr class="${r.paid?"paid":""}"><td>${r.paid?"✓ ":""}${fmtDate(r.date)}</td><td>${eur(r.rate)}</td><td>${eur(r.zins)}</td><td>${eur(r.tilg)}</td><td>${eur(r.rest)}</td></tr>`).join("")}</table></div>
+   <p class="small muted" style="margin:8px 0 0">Raten mit Fälligkeit bis heute gelten als bezahlt. Berechnung nach Annuitätenmethode, Zinsen kaufmännisch gerundet; kleine Abweichungen zum Vertrag sind möglich.</p></div>`);
+}
+
+/* ============================ Demo-Daten ============================ */
+function demo(){
+  const now=new Date(); const tx=[];
+  let K="Girokonto";
+  const add=(d,a,m,t="")=>tx.push({date:iso(d),amount:a,merchant:m,text:t,konto:K});
+  for(let k=3;k>=0;k--){
+    const base = new Date(now.getFullYear(),now.getMonth()-k,1);
+    const day = n=>{ const d=new Date(base); d.setDate(Math.min(n,28)); return d; };
+    if(k===0 && now.getDate()<2) continue;
+    const lim = k===0 ? now.getDate() : 31;
+    const D = n=> n<=lim ? day(n) : null;
+    const A=(n,a,m,t)=>{ const d=D(n); if(d) add(d,a,m,t); };
+    A(1,2650,"Arbeitgeber GmbH","Gehalt");
+    A(1,-890,"Wohnbau GmbH","Miete");
+    A(2,-85,"Stadtwerke","Abschlag Strom");
+    A(3,-39.99,"Vodafone","Mobilfunk");
+    A(3,-29.99,"Telekom","Internet");
+    A(4,-17.99,"Netflix","Abo"); A(5,-10.99,"Spotify","Premium"); A(6,-24.9,"McFit","Mitgliedschaft");
+    A(5,-18.36,"ARD ZDF Deutschlandradio Beitragsservice","Rundfunkbeitrag");
+    A(7,-12.5,"HUK-Coburg","Haftpflicht"); A(7,-58,"Allianz","Kfz-Versicherung");
+    A(2,-200,"Trade Republic","Sparplan ETF");
+    A(15,-88.30,"PayPal Europe","Ratenzahlung Ihr Einkauf bei Apple");
+    A(10,-58.99,"Klarna","Finanzierung");
+    [3,6,9,12,15,18,21,24,27].forEach((n,i)=>A(n,-(20+((n*37+k*13)%55)+0.49),["REWE","Edeka","Lidl","Aldi Süd","REWE","Lidl","Kaufland","Edeka","Aldi Süd"][i],"Kartenzahlung"));
+    [5,19].forEach(n=>A(n,-(14+n%7)-0.85,"dm-drogerie markt","Kartenzahlung"));
+    [8,22].forEach(n=>A(n,-(55+n%9),"Aral","Tankstelle"));
+    A(9,-49,"Deutsche Bahn","Deutschlandticket");
+    [11,25].forEach(n=>A(n,-(23+(n+k)%15)-0.5,"Lieferando","Bestellung"));
+    A(16,-(38+k*4),"Restaurant Bella Italia","Kartenzahlung");
+    const amz=-(30+(k*29)%90)-0.99;
+    A(13,amz,"PayPal Europe S.a.r.l. et Cie S.C.A","PP.4711.PP Ihr Einkauf bei Amazon");
+    K="PayPal"; A(12,amz,"Amazon","Bestellung"); A(12,-amz,"Bankkonto","Allgemeine Abbuchung - Bank"); A(21,-9.99,"Steam","Spiel"); K="Girokonto";
+    A(21,-9.99,"PayPal Europe S.a.r.l. et Cie S.C.A","PP.4711.PP Ihr Einkauf bei Steam");
+    K="Kreditkarte"; A(18,-(22+k*3)-0.9,"Shell","Tankstelle"); A(24,-34.5,"Vapiano","Restaurant"); K="Girokonto";
+    if(k%2===0) A(20,-79.95,"Zalando","Bestellung");
+    A(14,-12.4,"Apotheke am Markt","");
+    A(23,-14.5,"Cinemaxx","Kino");
+    A(26,-100,"Geldautomat Sparkasse","Bargeld");
+    if(k===1) A(17,-320,"Booking.com","Hotel");
+    A(28,-4.9,"Sparkasse","Kontoführungsentgelt");
+  }
+  tx.forEach(t=>{ const raw=(t.merchant+" "+t.text).toLowerCase(); if(t.konto!=="PayPal" && raw.includes("paypal")) t.via="paypal"; t.merchant=normMerchant(t.merchant,t.text); t.id=uid(); t.hash=hashStr(t.konto+t.date+t.amount+t.merchant+t.text); t.cat=categorize(t); });
+  DB.tx = tx; detectTransfers();
+  const kd = addMonths(now,-3), kd2=addMonths(now,-1);
+  DB.loans = [
+    {id:uid(),name:"MacBook über PayPal",anbieter:"PayPal",kaufdatum:iso(kd),kaufbetrag:1000,anzahlung:0,zins:10.88,laufzeit:12,intervall:"monat",erste:iso(addMonths(kd,1)),rate:"",extra:0},
+    {id:uid(),name:"Sofa über Klarna",anbieter:"Klarna",kaufdatum:iso(addMonths(now,-5)),kaufbetrag:1499,anzahlung:200,zins:12.54,laufzeit:24,intervall:"monat",erste:iso(addMonths(now,-4)),rate:"",extra:0},
+    {id:uid(),name:"Sneaker (Klarna 3 Raten)",anbieter:"Klarna",kaufdatum:iso(kd2),kaufbetrag:149.97,anzahlung:0,zins:0,laufzeit:3,intervall:"30",erste:iso(kd2),rate:"",extra:0},
+  ];
+  DB.settings.income = 2650;
+  save(); UI.month=null; render(); toast("Demo-Daten geladen");
+}
+
+/* ============================ Events ============================ */
+document.addEventListener("click",e=>{
+  const el = e.target.closest("[data-act],[data-tab]"); if(!el) return;
+  const a = el.dataset.act;
+  if(!a && el.dataset.tab){ UI.tab=el.dataset.tab; UI.open=null; render(); window.scrollTo(0,0); return; }
+  const ms = months();
+  switch(a){
+    case "goto": UI.tab=el.dataset.tab; render(); window.scrollTo(0,0); break;
+    case "mprev": case "mnext": {
+      if(UI.month==="all"){ UI.month = ms[ms.length-1]; }
+      else { const i=ms.indexOf(UI.month)+(a==="mprev"?-1:1); if(i<0||i>=ms.length) { UI.month="all"; } else UI.month=ms[i]; }
+      UI.open=null; render(); break; }
+    case "mall": UI.month = UI.month==="all" ? ms[ms.length-1] : "all"; render(); break;
+    case "import": $("#file").value=""; $("#file").click(); break;
+    case "doimport": doImport(); break;
+    case "close": closeSheet(); break;
+    case "demo": if(DB.tx.length||DB.loans.length) ask("Vorhandene Umsätze und Kredite durch Demo-Daten ersetzen?","Ersetzen",demo); else demo(); break;
+    case "konto": UI.konto=el.dataset.k; UI.open=null; render(); break;
+    case "group": UI.group=el.dataset.g; UI.open=null; render(); break;
+    case "opengroup": UI.open = UI.open===el.dataset.k?null:el.dataset.k; $("#txbody").innerHTML=txBody(); break;
+    case "edittx": e.stopPropagation(); txSheet(el.dataset.id); break;
+    case "savetx": saveTx(el.dataset.id); break;
+    case "deltx": DB.tx=DB.tx.filter(t=>t.id!==el.dataset.id); save(); closeSheet(); render(); break;
+    case "editcat": catSheet(el.dataset.id); break;
+    case "savecat": { const c=DB.cats.find(x=>x.id===el.dataset.id); c.art=$("#c_art .on").dataset.v; c.bedarf=$("#c_bed .on").dataset.v; save(); closeSheet(); render(); break; }
+    case "delrule": delete DB.rules[el.dataset.k]; save(); render(); break;
+    case "newloan": loanForm(null); break;
+    case "editloan": loanForm(DB.loans.find(x=>x.id===el.dataset.id)); break;
+    case "saveloan": {
+      const l = readLoan(el.dataset.id); if(!l.kaufbetrag) return toast("Bitte Kaufbetrag angeben");
+      const i = DB.loans.findIndex(x=>x.id===l.id); if(i>=0) DB.loans[i]=l; else DB.loans.push(l);
+      save(); closeSheet(); render(); break; }
+    case "delloan": { const id=el.dataset.id; ask("Kredit wirklich löschen?","Löschen",()=>{ DB.loans=DB.loans.filter(x=>x.id!==id); save(); render(); }); break; }
+    case "loan": loanDetail(el.dataset.id); break;
+    case "export": {
+      const blob=new Blob([JSON.stringify(DB,null,1)],{type:"application/json"}); const u=URL.createObjectURL(blob);
+      const aEl=document.createElement("a"); aEl.href=u; aEl.download="financepal-backup-"+todayISO()+".json"; document.body.appendChild(aEl); aEl.click(); aEl.remove(); setTimeout(()=>URL.revokeObjectURL(u),2000); break; }
+    case "restore": $("#backupfile").value=""; $("#backupfile").click(); break;
+    case "wipe": ask("Wirklich alle Umsätze, Kredite und Regeln löschen?","Alles löschen",()=>{ DB={tx:[],loans:[],rules:{},settings:{income:0},cats:mergeCats([])}; save(); UI.month=null; render(); }); break;
+  }
+});
+document.addEventListener("input",e=>{
+  if(e.target.id==="q"){ UI.q=e.target.value; $("#txbody").innerHTML=txBody(); }
+  if(e.target.id==="income"){ DB.settings.income=+e.target.value||0; save(); }
+});
+$("#file").addEventListener("change",async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  try{
+    const text = decodeFile(await f.arrayBuffer());
+    const parsed = parseCSV(text);
+    if(!parsed.data.length) return toast("Keine Daten in der Datei gefunden");
+    importSheet(parsed,f.name);
+  }catch(err){ console.error(err); toast("Datei konnte nicht gelesen werden"); }
+});
+$("#backupfile").addEventListener("change",async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  try{ const d=JSON.parse(await f.text()); if(!Array.isArray(d.tx)) throw 0; d.cats=mergeCats(d.cats); d.rules||={}; d.loans||=[]; d.settings||={income:0}; DB=d; save(); UI.month=null; render(); toast("Backup wiederhergestellt"); }
+  catch(err){ toast("Ungültige Backup-Datei"); }
+});
+
+render();
+if("serviceWorker" in navigator && location.protocol==="https:") navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script>
+</body>
+</html>
