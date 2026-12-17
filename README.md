@@ -7,7 +7,7 @@ Dateien: `index.html` (die ganze App), `manifest.webmanifest`, `sw.js` (Offline-
 ## Funktionen
 
 **Ausgaben**
-- CSV-Import mit automatischer Spaltenerkennung (Sparkasse, DKB, ING, N26, comdirect, PayPal, Kreditkarten …), Umlaute/Windows-Kodierung, deutsche Zahlen- und Datumsformate, Duplikat-Schutz bei erneutem Import
+- CSV- und Excel-Import (.xlsx) mit automatischer Spaltenerkennung (Sparkasse, DKB, ING, N26, comdirect, PayPal, Kreditkarten …), Umlaute/Windows-Kodierung, deutsche Zahlen- und Datumsformate, Duplikat-Schutz bei erneutem Import
 - Mehrere Konten: Konto je Import, Filter „Alle Konten / Girokonto / PayPal …“, Gruppierung nach Konto
 - Erkennt automatisch **Umbuchungen** zwischen eigenen Konten und **doppelte PayPal/Klarna-Abbuchungen** (Bank bucht „PayPal – Ihr Einkauf bei Zalando“ ab, der eigentliche Einkauf steht im PayPal-Export → wird nur einmal gezählt)
 - Händlernamen werden bereinigt („REWE Markt GmbH Fil. 1234“ → „REWE“, PayPal-Buchungen → echter Shop)

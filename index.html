@@ -112,7 +112,7 @@ svg text{fill:var(--muted);font-size:10px}
 <body>
 <div class="app" id="app"></div>
 <nav class="tabbar"><div class="in" id="tabs"></div></nav>
-<input type="file" id="file" accept=".csv,text/csv,text/plain" hidden>
+<input type="file" id="file" accept=".csv,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
 <input type="file" id="backupfile" accept=".json,application/json" hidden>
 
 <script>
@@ -262,7 +262,69 @@ function splitRecords(text){ // respektiert Zeilenumbrüche in Anführungszeiche
 function parseCSV(text){
   const lines = splitRecords(text);
   const d = detectDelimiter(lines);
-  const rows = lines.map(l=>splitCSVLine(l,d));
+  return parseRows(lines.map(l=>splitCSVLine(l,d)), d);
+}
+/* ---------- XLSX (ohne Bibliothek: ZIP + XML) ---------- */
+async function inflateRaw(bytes){
+  const ds = new DecompressionStream("deflate-raw");
+  const stream = new Blob([bytes]).stream().pipeThrough(ds);
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+async function unzip(buf){
+  const u8 = new Uint8Array(buf), dv = new DataView(buf); const files = {};
+  let eocd = -1; for(let i=u8.length-22;i>=Math.max(0,u8.length-66000);i--){ if(dv.getUint32(i,true)===0x06054b50){ eocd=i; break; } }
+  if(eocd<0) throw new Error("Keine gültige XLSX-Datei");
+  let p = dv.getUint32(eocd+16,true); const n = dv.getUint16(eocd+10,true);
+  const dec = new TextDecoder();
+  for(let k=0;k<n;k++){
+    const method=dv.getUint16(p+10,true), csize=dv.getUint32(p+20,true), nlen=dv.getUint16(p+28,true), elen=dv.getUint16(p+30,true), clen=dv.getUint16(p+32,true), off=dv.getUint32(p+42,true);
+    const name = dec.decode(u8.subarray(p+46,p+46+nlen));
+    files[name] = async()=>{ const start = off+30+dv.getUint16(off+26,true)+dv.getUint16(off+28,true); const data=u8.subarray(start,start+csize); return dec.decode(method===0?data:await inflateRaw(data)); };
+    p += 46+nlen+elen+clen;
+  }
+  return files;
+}
+async function readXLSX(buf){
+  const z = await unzip(buf); const xml = s=>new DOMParser().parseFromString(s,"application/xml");
+  const get = async n => z[n] ? xml(await z[n]()) : null;
+  const ss = await get("xl/sharedStrings.xml");
+  const shared = ss ? [...ss.getElementsByTagName("si")].map(si=>[...si.getElementsByTagName("t")].map(t=>t.textContent).join("")) : [];
+  // Datumsformate erkennen
+  const st = await get("xl/styles.xml"); const dateStyles = new Set();
+  if(st){
+    const custom = {}; [...st.getElementsByTagName("numFmt")].forEach(f=>custom[f.getAttribute("numFmtId")]=f.getAttribute("formatCode")||"");
+    const xfs = st.getElementsByTagName("cellXfs")[0];
+    if(xfs) [...xfs.getElementsByTagName("xf")].forEach((xf,i)=>{ const id=+xf.getAttribute("numFmtId"); const code=custom[id]||"";
+      if((id>=14&&id<=22)||(id>=45&&id<=47)||/[dy]/i.test(code.replace(/\[[^\]]*\]|"[^"]*"/g,""))) dateStyles.add(i); });
+  }
+  // erstes Arbeitsblatt
+  let sheet = "xl/worksheets/sheet1.xml";
+  const wb = await get("xl/workbook.xml"), rels = await get("xl/_rels/workbook.xml.rels");
+  if(wb && rels){ const first = wb.getElementsByTagName("sheet")[0]; const rid = first && (first.getAttribute("r:id")||first.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships","id"));
+    const rel = [...rels.getElementsByTagName("Relationship")].find(r=>r.getAttribute("Id")===rid);
+    if(rel){ const t=rel.getAttribute("Target"); sheet = t.startsWith("/") ? t.slice(1) : "xl/"+t.replace(/^\.\//,""); } }
+  const ws = await get(sheet); if(!ws) throw new Error("Arbeitsblatt nicht gefunden");
+  const colIdx = ref => { let c=0; for(const ch of ref.replace(/\d+/g,"")) c=c*26+ch.charCodeAt(0)-64; return c-1; };
+  const rows = [];
+  [...ws.getElementsByTagName("row")].forEach(r=>{
+    const out=[];
+    [...r.getElementsByTagName("c")].forEach((c,j)=>{
+      const ref=c.getAttribute("r"); const i = ref ? colIdx(ref) : j; const t=c.getAttribute("t"); const sIdx=+c.getAttribute("s")||0;
+      const v = c.getElementsByTagName("v")[0]?.textContent ?? "";
+      let val;
+      if(t==="s") val = shared[+v] ?? "";
+      else if(t==="inlineStr") val = [...c.getElementsByTagName("t")].map(x=>x.textContent).join("");
+      else if(t==="b") val = v==="1"?"WAHR":"FALSCH";
+      else if(v!=="" && !t && dateStyles.has(sIdx)){ const d=new Date(Date.UTC(1899,11,30)+Math.round(parseFloat(v))*864e5); val = iso(new Date(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate())); }
+      else val = v;
+      while(out.length<i) out.push(""); out[i]=String(val).trim();
+    });
+    if(out.some(x=>x)) rows.push(out);
+  });
+  return parseRows(rows,"xlsx");
+}
+function parseRows(rows,d){
+  rows = rows.filter(r=>r.some(c=>c));
   const maxCols = Math.max(...rows.map(r=>r.length));
   // Kopfzeile: erste Zeile mit (fast) maximaler Spaltenzahl und typischen Stichwörtern
   let hi = rows.findIndex(r=>r.length>=maxCols-1 && /datum|date|buchung|valuta|betrag|amount/i.test(r.join(" ")));
@@ -302,6 +364,7 @@ function parseDate(s){
   if((m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return iso(new Date(+m[1],+m[2]-1,+m[3]));
   if((m=s.match(/^(\d{1,2})[.\/](\d{1,2})[.\/](\d{2,4})/))){ let y=+m[3]; if(y<100) y+=2000; return iso(new Date(y,+m[2]-1,+m[1])); }
   if((m=s.match(/^(\d{4})(\d{2})(\d{2})$/))) return iso(new Date(+m[1],+m[2]-1,+m[3]));
+  if(/^\d{5}(\.\d+)?$/.test(s)){ const n=Math.floor(+s); if(n>25000&&n<80000){ const d=new Date(Date.UTC(1899,11,30)+n*864e5); return iso(new Date(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate())); } }
   return null;
 }
 
@@ -483,15 +546,15 @@ function monthNav(){
 }
 function emptyState(){
   return `<div class="card empty"><div class="e">📄</div><h2 style="margin:8px 0 4px">Noch keine Umsätze</h2>
-  <p class="muted">Lade einen CSV-Export deiner Bank, von PayPal oder deiner Kreditkarte hoch. Die App erkennt Spalten, Händler und Kategorien automatisch.</p>
-  <button class="btn" data-act="import">CSV importieren</button><div style="height:8px"></div>
+  <p class="muted">Lade einen CSV- oder Excel-Export deiner Bank, von PayPal oder deiner Kreditkarte hoch. Die App erkennt Spalten, Händler und Kategorien automatisch.</p>
+  <button class="btn" data-act="import">Datei importieren (CSV/Excel)</button><div style="height:8px"></div>
   <button class="btn sec" data-act="demo">Mit Demo-Daten ausprobieren</button>
   <p class="small muted" style="margin-top:14px">🔒 Alle Daten bleiben ausschließlich auf deinem Gerät.</p></div>`;
 }
 
 /* ============================ Ansicht: Übersicht ============================ */
 function viewHome(){
-  let h = `<header class="top"><h1>Übersicht</h1><button class="iconbtn" data-act="import" aria-label="CSV importieren">${ICONS.up}</button></header>`;
+  let h = `<header class="top"><h1>Übersicht</h1><button class="iconbtn" data-act="import" aria-label="Datei importieren">${ICONS.up}</button></header>`;
   if(!DB.tx.length && !DB.loans.length) return h+emptyState();
   h += monthNav();
   const list = txIn(UI.month);
@@ -562,7 +625,7 @@ function groupSum(list,keyFn){
 /* ============================ Ansicht: Ausgaben ============================ */
 const GROUPS=[["cat","Kategorie"],["merchant","Laden"],["art","Fix/Variabel"],["bedarf","Notwendig/Optional"],["month","Monat"],["konto","Konto"],["list","Liste"]];
 function viewTx(){
-  let h = `<header class="top"><h1>Ausgaben</h1><button class="iconbtn" data-act="import" aria-label="CSV importieren">${ICONS.up}</button></header>`;
+  let h = `<header class="top"><h1>Ausgaben</h1><button class="iconbtn" data-act="import" aria-label="Datei importieren">${ICONS.up}</button></header>`;
   if(!DB.tx.length) return h+emptyState();
   h += monthNav();
   h += `<div class="seg">${GROUPS.map(([k,l])=>`<button class="${UI.group===k?"on":""}" data-act="group" data-g="${k}">${l}</button>`).join("")}</div>`;
@@ -676,13 +739,13 @@ function viewMore(){
     <ul class="list">${cats.map(c=>`<li class="item" data-act="editcat" data-id="${c.id}"><div class="dot" style="background:color-mix(in srgb,${c.color} 16%,transparent)">${c.icon}</div><div class="grow"><div class="t">${esc(c.name)}</div><div class="s"><span class="tag ${c.art}">${c.art==="fix"?"Fix":"Variabel"}</span> <span class="tag">${BEDARF[c.bedarf]}</span></div></div><span class="muted">›</span></li>`).join("")}</ul></div>
   <div class="card"><h3>Gelernte Händler-Regeln (${rules.length})</h3>${rules.length?`<ul class="list">${rules.map(([k,v])=>`<li class="item" data-act="delrule" data-k="${esc(k)}"><div class="grow"><div class="t">${esc(k)}</div><div class="s">→ ${esc(cat(v).name)}</div></div><span class="muted small">Entfernen</span></li>`).join("")}</ul>`:`<p class="small muted" style="margin:0">Wenn du die Kategorie eines Umsatzes änderst, kann sich die App den Händler merken.</p>`}</div>
   <div class="card"><h3>Daten</h3>
-    <button class="btn sec" data-act="import">CSV importieren</button><div style="height:8px"></div>
+    <button class="btn sec" data-act="import">Datei importieren (CSV/Excel)</button><div style="height:8px"></div>
     <button class="btn sec" data-act="export">Backup exportieren (JSON)</button><div style="height:8px"></div>
     <button class="btn sec" data-act="restore">Backup wiederherstellen</button><div style="height:8px"></div>
     <button class="btn sec" data-act="demo">Demo-Daten laden</button><div style="height:8px"></div>
     <button class="btn danger" data-act="wipe">Alle Daten löschen</button>
     <p class="small muted" style="margin:12px 0 0">${DB.tx.length} Umsätze · ${DB.loans.length} Kredite · gespeichert nur lokal auf diesem Gerät.</p></div>
-  <p class="small muted" style="text-align:center">FinancePal · Version 1.0</p>`;
+  <p class="small muted" style="text-align:center">FinancePal · Version 1.1</p>`;
 }
 
 /* ============================ Sheets ============================ */
@@ -706,7 +769,7 @@ function importSheet(parsed,fileName){
   PENDING = {parsed,map,invert:false,fileName};
   const opts = sel => `<option value="-1">— keine —</option>`+parsed.header.map((h,i)=>`<option value="${i}" ${sel===i?"selected":""}>${esc(h)}</option>`).join("");
   const pv = parsed.data.slice(0,5);
-  openSheet(`<h2>CSV importieren</h2><p class="small muted" style="margin:0">${esc(fileName)} · ${parsed.data.length} Zeilen · Trennzeichen „${parsed.delimiter==="\t"?"Tab":parsed.delimiter}“</p>
+  openSheet(`<h2>Datei importieren (CSV/Excel)</h2><p class="small muted" style="margin:0">${esc(fileName)} · ${parsed.data.length} Zeilen · ${parsed.delimiter==="xlsx"?"Excel-Datei":`Trennzeichen „${parsed.delimiter==="\t"?"Tab":parsed.delimiter}“`}</p>
    <div class="pv" style="margin-top:10px"><table><tr>${parsed.header.map(h=>`<th>${esc(h)}</th>`).join("")}</tr>${pv.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></div>
    <div class="grid2">
     <label class="field"><span>Datum</span><select id="m_date">${opts(map.date)}</select></label>
@@ -963,8 +1026,12 @@ document.addEventListener("input",e=>{
 $("#file").addEventListener("change",async e=>{
   const f=e.target.files[0]; if(!f) return;
   try{
-    const text = decodeFile(await f.arrayBuffer());
-    const parsed = parseCSV(text);
+    const buf = await f.arrayBuffer();
+    const head = new Uint8Array(buf.slice(0,4));
+    let parsed;
+    if(head[0]===0x50 && head[1]===0x4b) parsed = await readXLSX(buf);
+    else if(/\.xls$/i.test(f.name)) return toast("Altes .xls-Format: bitte in Excel als .xlsx oder .csv speichern");
+    else parsed = parseCSV(decodeFile(buf));
     if(!parsed.data.length) return toast("Keine Daten in der Datei gefunden");
     importSheet(parsed,f.name);
   }catch(err){ console.error(err); toast("Datei konnte nicht gelesen werden"); }
