@@ -175,14 +175,18 @@ const KEYWORDS = [
 const INCOME_KW = ["gehalt","lohn","bezüge","bezuege","rente","kindergeld","erstattung","gutschrift","rückerstattung","rueckerstattung","zinsgutschrift","dividende","steuer erstattung","finanzamt"];
 
 /* ============================ Speicher ============================ */
+// Drei Ebenen, damit nichts verloren geht:
+// 1) IndexedDB (Hauptspeicher, kein 5-MB-Limit)  2) localStorage (Spiegel für schnellen Start)
+// 3) Claude-Datenbank, wenn die App als Claude-Artifact läuft (dort gibt es keinen Gerätespeicher)
 const STORE_KEY = "financepal.v1";
-let memStore = null;
+const STORE = { ls:false, idb:false, cloud:false, persisted:false, loaded:false, error:"" };
+function normalize(d){
+  d = d||{}; d.tx ||= []; d.loans ||= []; d.rules ||= {}; d.settings ||= {income:0}; d.savedAt ||= 0;
+  d.cats = mergeCats(d.cats); return d;
+}
 function load(){
-  let raw=null; try{ raw = localStorage.getItem(STORE_KEY); }catch(e){ raw = memStore; }
-  let d = raw ? JSON.parse(raw) : {};
-  d.tx ||= []; d.loans ||= []; d.rules ||= {}; d.settings ||= {income:0};
-  d.cats = mergeCats(d.cats);
-  return d;
+  let raw=null; try{ raw = localStorage.getItem(STORE_KEY); STORE.ls = true; }catch(e){}
+  try{ return normalize(raw ? JSON.parse(raw) : {}); }catch(e){ return normalize({}); }
 }
 function mergeCats(saved){
   const map = Object.fromEntries((saved||[]).map(c=>[c.id,c]));
@@ -190,9 +194,103 @@ function mergeCats(saved){
   (saved||[]).forEach(c=>{ if(!out.find(o=>o.id===c.id)) out.push(c); });
   return out;
 }
+/* --- IndexedDB --- */
+let idbConn = null;
+function idbOpen(){
+  return new Promise((res,rej)=>{
+    if(!("indexedDB" in self)) return rej(new Error("kein IndexedDB"));
+    const r = indexedDB.open("financepal",1);
+    r.onupgradeneeded = ()=>r.result.createObjectStore("kv");
+    r.onsuccess = ()=>res(r.result); r.onerror = ()=>rej(r.error); r.onblocked = ()=>rej(new Error("blockiert"));
+  });
+}
+function idbDo(mode,fn){
+  return new Promise((res,rej)=>{ const tx=idbConn.transaction("kv",mode); const st=tx.objectStore("kv"); const r=fn(st);
+    tx.oncomplete=()=>res(r&&r.result); tx.onerror=()=>rej(tx.error); tx.onabort=()=>rej(tx.error); });
+}
+/* --- Claude-Datenbank (nur im Artifact) --- */
+let cloud = null, cloudPrefix = "", cloudSent = {};
+function chunks(d){ // ein Dokument pro Monat, damit kein Dokument zu groß wird
+  const out = { meta: JSON.stringify({loans:d.loans,rules:d.rules,settings:d.settings,cats:d.cats,savedAt:d.savedAt}) };
+  const by = {}; d.tx.forEach(t=>{ const k="tx-"+t.date.slice(0,7); (by[k] ||= []).push(t); });
+  Object.entries(by).forEach(([k,v])=>out[k]=JSON.stringify(v));
+  return out;
+}
+async function cloudInit(){
+  if(!self.claude || typeof self.claude.use!=="function") return null;
+  const timeout = new Promise(r=>setTimeout(()=>r(null),15000));
+  const [db,user] = await Promise.race([Promise.all([self.claude.use("db"),self.claude.use("user")]),timeout.then(()=>[null,null])]);
+  if(!db || !user) return null;
+  const id = await user.id(); if(!id) return null;
+  cloud = db; cloudPrefix = "data/users/"+id;
+  const snap = await db.collection(cloudPrefix).get();
+  if(snap.metadata && snap.metadata.fromCache && !snap.docs.length) return {fromCache:true};
+  const docs = {}; snap.docs.forEach(x=>{ docs[x.id] = x.data().v; cloudSent[x.id] = x.data().v; });
+  STORE.cloud = true;
+  if(!docs.meta) return {};
+  const meta = JSON.parse(docs.meta); const tx = [];
+  Object.keys(docs).filter(k=>k.startsWith("tx-")).sort().forEach(k=>tx.push(...JSON.parse(docs[k])));
+  return {...meta, tx};
+}
+let cloudBusy = false, cloudAgain = false;
+async function cloudSave(){
+  if(!cloud) return;
+  if(cloudBusy){ cloudAgain = true; return; }
+  cloudBusy = true;
+  try{
+    const c = chunks(DB);
+    for(const [k,v] of Object.entries(c)){ if(cloudSent[k]!==v){ await cloud.doc(cloudPrefix+"/"+k).set({v}); cloudSent[k]=v; } }
+    for(const k of Object.keys(cloudSent)){ if(!(k in c)){ await cloud.doc(cloudPrefix+"/"+k).delete(); delete cloudSent[k]; } }
+    STORE.error = "";
+  }catch(e){ console.error(e); STORE.error = "Cloud-Speichern fehlgeschlagen"; }
+  cloudBusy = false;
+  if(cloudAgain){ cloudAgain=false; cloudSave(); }
+}
+/* --- Speichern / Laden --- */
+let saveTimer = null;
 function save(){
+  DB.savedAt = Date.now();
   const s = JSON.stringify(DB);
-  try{ localStorage.setItem(STORE_KEY,s); }catch(e){ memStore = s; }
+  try{ localStorage.setItem(STORE_KEY,s); STORE.ls = true; }catch(e){ STORE.ls = false; } // z. B. Speicher voll: IndexedDB übernimmt
+  if(idbConn) idbDo("readwrite",st=>st.put(s,"db")).then(()=>{ STORE.idb=true; }).catch(e=>{ STORE.idb=false; STORE.error="Speichern auf dem Gerät fehlgeschlagen"; renderBanner(); });
+  clearTimeout(saveTimer); saveTimer = setTimeout(cloudSave, 600);
+  renderBanner();
+}
+async function initStorage(){
+  const cands = [];
+  try{
+    idbConn = await idbOpen();
+    const raw = await idbDo("readonly",st=>st.get("db"));
+    STORE.idb = true;
+    if(raw) cands.push(normalize(JSON.parse(raw)));
+  }catch(e){ idbConn = null; STORE.idb = false; }
+  try{ if(navigator.storage && navigator.storage.persist) STORE.persisted = await navigator.storage.persist(); }catch(e){}
+  // neuesten Stand übernehmen
+  const pick = () => { const best = cands.filter(Boolean).sort((a,b)=>b.savedAt-a.savedAt)[0];
+    if(best && best.savedAt > (DB.savedAt||0)){ DB = best; UI.month=null; render(); } };
+  pick();
+  // ältere Version (nur localStorage) einmalig nach IndexedDB übernehmen
+  if(idbConn && DB.tx.length+DB.loans.length && !cands.length) save();
+  STORE.loaded = true; renderBanner();
+  try{
+    const c = await cloudInit();
+    if(c && !c.fromCache && c.savedAt){ cands.push(normalize(c)); pick(); }
+    if(cloud && DB.savedAt && !(c && c.savedAt >= DB.savedAt)) cloudSave(); // Gerätedaten in die Cloud übernehmen
+  }catch(e){ console.error(e); }
+  renderBanner();
+}
+function storageOK(){ return STORE.idb || STORE.ls || STORE.cloud; }
+function storageText(){
+  const w=[]; if(STORE.cloud) w.push("Claude-Konto"); if(STORE.idb) w.push("Gerät (IndexedDB)"); if(STORE.ls) w.push("Gerät (Schnellspeicher)");
+  return w.length ? "Gespeichert in: "+w.join(", ")+(STORE.persisted?" · dauerhaft geschützt":"") : "Kein dauerhafter Speicher verfügbar";
+}
+function renderBanner(){
+  let b = document.getElementById("banner");
+  const msg = STORE.error ? "⚠️ "+STORE.error+". Bitte unter „Mehr“ ein Backup exportieren."
+    : (STORE.loaded && !storageOK() && (DB.tx.length||DB.loans.length)) ? "⚠️ In dieser Ansicht kann nichts gespeichert werden – nach dem Neuladen sind die Daten weg. Nutze die installierte App oder exportiere ein Backup." : "";
+  if(!msg){ if(b) b.remove(); return; }
+  if(!b){ b=document.createElement("div"); b.id="banner"; b.className="hint"; b.style.cssText="margin:8px 16px 0;border:1px solid var(--amber)"; document.body.insertBefore(b,document.body.firstChild); }
+  b.textContent = msg;
 }
 let DB = load();
 const cat = id => DB.cats.find(c=>c.id===id) || DB.cats.find(c=>c.id==="sonstiges");
@@ -744,8 +842,8 @@ function viewMore(){
     <button class="btn sec" data-act="restore">Backup wiederherstellen</button><div style="height:8px"></div>
     <button class="btn sec" data-act="demo">Demo-Daten laden</button><div style="height:8px"></div>
     <button class="btn danger" data-act="wipe">Alle Daten löschen</button>
-    <p class="small muted" style="margin:12px 0 0">${DB.tx.length} Umsätze · ${DB.loans.length} Kredite · gespeichert nur lokal auf diesem Gerät.</p></div>
-  <p class="small muted" style="text-align:center">FinancePal · Version 1.1</p>`;
+    <p class="small muted" style="margin:12px 0 0">${DB.tx.length} Umsätze · ${DB.loans.length} Kredite<br>${esc(storageText())}${DB.savedAt?" · zuletzt gespeichert "+new Date(DB.savedAt).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"}):""}</p></div>
+  <p class="small muted" style="text-align:center">FinancePal · Version 1.2</p>`;
 }
 
 /* ============================ Sheets ============================ */
@@ -1043,6 +1141,7 @@ $("#backupfile").addEventListener("change",async e=>{
 });
 
 render();
+initStorage();
 if("serviceWorker" in navigator && location.protocol==="https:") navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script>
 </body>
